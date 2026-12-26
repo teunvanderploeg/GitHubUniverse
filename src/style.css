@@ -342,24 +342,6 @@ h1 span {
   transform: translateX(-50%);
   pointer-events: none;
 }
-.hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  font-size: 12px;
-  color: #b9c3d6;
-  margin-bottom: 16px;
-  text-shadow: 0 1px 4px #01040b;
-}
-.hint svg {
-  width: 14px;
-  height: 14px;
-}
-.hint b {
-  margin: 0 4px;
-  color: #8291aa;
-}
 #timeline {
   pointer-events: auto;
   display: flex;
@@ -727,8 +709,7 @@ summary {
   width: 14px;
 }
 .focused .summary,
-.focused #controls,
-.focused .hint {
+.focused #controls {
   display: none;
 }
 .focused #dock {
@@ -783,7 +764,6 @@ summary {
   kbd,
   nav span,
   #recap span,
-  .hint,
   #speed {
     display: none;
   }
@@ -907,9 +887,6 @@ summary {
   #back {
     top: 73px;
   }
-  .hint {
-    display: none;
-  }
   #detail {
     top: 70px;
     bottom: 107px;
@@ -968,4 +945,288 @@ body.busy canvas {
 }
 #date:where([title]) {
   font-variant-numeric: tabular-nums;
+}
+#live[aria-pressed='true'] {
+  color: var(--aqua);
+  text-shadow: 0 0 16px #75ffda60;
+}
+#expeditions,
+.launch {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  align-items: center;
+  margin: 0 auto 13px;
+  width: max-content;
+  pointer-events: auto;
+}
+#expeditions button {
+  border-radius: 24px;
+  padding: 0 16px;
+  height: 39px;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+  background: #0a1325d9;
+  color: #e4edff;
+}
+#expeditions svg {
+  width: 16px;
+  color: #b5c8e8;
+}
+#expeditions button:hover,
+#expeditions #fly {
+  background: #0d252feb;
+  border-color: #72e6d354;
+  color: var(--aqua);
+}
+#expeditions #fly:hover {
+  background: #143f46;
+}
+#expeditions button:hover svg,
+#expeditions #fly svg {
+  color: inherit;
+}
+.focused #expeditions {
+  display: none;
+}
+#detail .launch {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  width: 100%;
+  margin: 16px 0;
+}
+#detail .launch button {
+  font-size: 13px;
+  margin: 0;
+  padding: 0 7px;
+  gap: 6px;
+  white-space: nowrap;
+}
+#expedition,
+.destination,
+.transit,
+.movie {
+  position: absolute;
+  inset: 0;
+  outline: none;
+}
+#expedition {
+  z-index: 11;
+  overflow: hidden;
+}
+.travelling main > :not(canvas) {
+  visibility: hidden;
+}
+.travelling main {
+  transform-origin: calc(50.5% - min(18vw, 213px)) 47%;
+}
+.transit {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  background: radial-gradient(ellipse, #0c1929bc, transparent);
+  font: 500 17px var(--display);
+  text-shadow: 0 2px 6px black;
+  animation: arrive 0.65s both;
+}
+.transit .pill {
+  background: #0a1428;
+  font-size: 13px;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+.screening main > :not(canvas) {
+  visibility: hidden;
+}
+.movie {
+  background: linear-gradient(#010610bd, transparent 23%, transparent 51%, #010610e8 96%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4vh max(5vw, 16px);
+}
+.movie-bar {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.movie-bar button {
+  border-radius: 100%;
+  width: 42px;
+  height: 42px;
+  background: #cbe1ff10;
+  border: 1px solid var(--line);
+  flex: none;
+}
+.movie-bar input {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--aqua);
+  cursor: pointer;
+}
+#tour-id,
+#tour-date {
+  font: 600 12px var(--display);
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+#tour-id {
+  margin-right: auto;
+  opacity: 0.85;
+}
+#tour-date {
+  color: var(--aqua);
+}
+.caption {
+  margin: auto 0 5vh;
+  max-width: min(55%, 730px);
+  text-shadow: 0 3px 20px #02061b;
+}
+.caption h2 {
+  font-size: clamp(34px, 5.1vw, 96px);
+  margin: 9px 0;
+  overflow-wrap: anywhere;
+}
+.caption p {
+  color: #dae6fd;
+  font-size: clamp(16px, 1.35vw, 22px);
+  line-height: 1.35;
+}
+.caption button {
+  font-size: 15px;
+  color: var(--aqua);
+  font-weight: 600;
+  margin-top: 12px;
+  min-height: 36px;
+  word-break: break-word;
+}
+#profiler {
+  position: absolute;
+  right: 24px;
+  bottom: 175px;
+  background: #020711e8;
+  border: 1px solid var(--line);
+  color: #e0eaff;
+  pointer-events: none;
+  border-radius: 12px;
+  z-index: 20;
+  padding: 12px 14px;
+  font: 11px/1.6 monospace;
+  font-variant-numeric: tabular-nums;
+}
+#profiler svg {
+  display: block;
+  width: 100%;
+  height: 34px;
+  color: var(--aqua);
+}
+@media (max-width: 1080px) {
+  #guide span {
+    display: none;
+  }
+  nav {
+    gap: 16px;
+  }
+}
+@media (max-width: 890px) {
+  #live span {
+    display: none;
+  }
+  #detail .launch button {
+    font-size: 12px;
+  }
+  #detail .launch button svg {
+    width: 15px;
+  }
+}
+@media (max-width: 739px) {
+  .travelling main {
+    transform-origin: 50.5% 32.5%;
+  }
+  #expeditions {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  #expeditions button {
+    padding: 0 11px;
+    gap: 5px;
+    height: 38px;
+    font-size: 12px;
+  }
+  .caption {
+    max-width: 100%;
+    margin-bottom: 3vh;
+  }
+  .caption h2 {
+    font-size: clamp(26px, 8.5vw, 46px);
+  }
+  .movie-bar {
+    gap: 6px;
+  }
+  #tour-id {
+    font-size: 10px;
+  }
+  header,
+  nav {
+    gap: 4px;
+  }
+}
+@media (max-width: 369px) {
+  header {
+    padding: 0 7px;
+  }
+  .brand {
+    font-size: 15px;
+  }
+  #expeditions button {
+    padding: 0 9px;
+    gap: 4px;
+    font-size: 11px;
+  }
+  #expeditions svg {
+    width: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transit {
+    animation: none;
+  }
+}
+.engine {
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+}
+.engine[open] {
+  padding-bottom: 14px;
+}
+.engine div {
+  display: flex;
+  justify-content: space-between;
+  margin-block: 4px 11px;
+}
+.engine button {
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 36px;
+  padding: 0 10px;
+}
+.engine [aria-pressed='true'] {
+  color: var(--aqua);
+  background: #173439;
+}
+.engine p {
+  margin-bottom: 10px;
+}
+@media (max-width: 410px) {
+  .engine button {
+    padding-inline: 6px;
+  }
 }

@@ -1,9 +1,11 @@
 import * as T from 'three'
+import { Lens } from './lens'
 import models from './generated/models.json'
 import { biome } from './palette'
 import { activity, hash, random, type Repo } from './model'
 import * as shader from './shaders'
 
+const small = new T.SphereGeometry(1, 36, 24)
 const ball = new T.SphereGeometry(1, 104, 76)
 const tile = new T.PlaneGeometry(2, 2)
 const moon = new T.SphereGeometry(1, 32, 20)
@@ -87,6 +89,49 @@ class Textures {
   }
 }
 
+function debris() {
+  const rng = random(2477)
+  const rock = new T.IcosahedronGeometry(1, 0)
+  const dust = new T.InstancedMesh(
+    rock,
+    new T.MeshStandardMaterial({
+      color: 0xb5b7c9,
+      roughness: 0.89,
+      transparent: true,
+      depthWrite: false,
+    }),
+    2600,
+  )
+  const obj = new T.Object3D()
+  const color = new T.Color()
+  for (let i = 0; i < dust.count; i++) {
+    const a = 6.283 * rng()
+    const spread = rng() + rng() - 0.99
+    const size = 0.007 + 0.033 * rng() ** 6
+    const radius = 7.8 + spread * 0.9 + (i % 5 === 0 ? 0.81 : 0)
+    obj.position.set(radius * Math.cos(a), radius * Math.sin(a), 0.31 * (rng() - 0.5))
+    obj.rotation.set(3 * rng(), 6 * rng(), 6 * rng())
+    obj.scale.set(size * (0.6 + rng()), size * 0.78, size)
+    obj.updateMatrix()
+    dust.setMatrixAt(i, obj.matrix)
+    dust.setColorAt(i, color.setHSL(0.06 + rng() * 0.6, 0.17, 0.28 + 0.36 * rng()))
+  }
+  dust.rotation.order = 'ZXY'
+  dust.frustumCulled = false
+  const orbit = new T.Group()
+  orbit.rotation.order = 'ZXY'
+  orbit.rotation.set(1.05, 0, 0.21)
+  orbit.add(dust)
+  return { orbit, dust }
+}
+const plume = new T.MeshBasicMaterial({
+  color: 0x74f4ff,
+  transparent: true,
+  opacity: 0.74,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+})
+const exhaust = new T.ConeGeometry(0.035, 0.8, 7)
 function settlement(repo: Repo) {
   const max = 160,
     rng = random(hash(repo.name))
@@ -124,6 +169,7 @@ class World {
   halo: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
   ring?: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>
   city?: ReturnType<typeof settlement>
+  private sphere: T.Mesh<T.SphereGeometry, T.ShaderMaterial>
   private satellite: T.MeshStandardMaterial
   private stamp = -1
   private spin: number
@@ -157,6 +203,8 @@ class World {
         heightMap: { value: heightMap },
         weatherMap: { value: weatherMap },
         belt: { value: belt },
+        moonPosition: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
+        moonCount: { value: 0 },
         ringAxis: { value: new T.Vector3() },
         ready: { value: 0 },
         radiusPx: { value: 100 },
@@ -172,7 +220,8 @@ class World {
         diversity: { value: 0 },
       },
     })
-    this.globe.add(new T.Mesh(ball, this.surface))
+    this.sphere = new T.Mesh(ball, this.surface)
+    this.globe.add(this.sphere)
     this.globe.rotation.z = (rng() - 0.5) * 0.8
     const u = this.surface.uniforms
     this.halo = plane(shader.aura, { tint: { value: rgb(tint) }, lightDir: u.lightDir })
@@ -227,6 +276,10 @@ class World {
       for (let i = 0; i < ships; i++) {
         const craft = new T.Mesh(courier, paint)
         craft.scale.setScalar(0.17)
+        const tail = new T.Mesh(exhaust, plume)
+        tail.position.y = -0.65
+        tail.rotation.z = Math.PI
+        craft.add(tail)
         this.orbiters.add(craft)
       }
     }
@@ -264,6 +317,7 @@ class World {
       this.stamp = stamp
       this.update(at, near)
     }
+    this.sphere.geometry = near || r > 65 ? ball : small
     if (this.city) for (const obj of Object.values(this.city)) obj.visible = near
     this.group.position.set(x, -y, z)
     this.group.scale.setScalar(r)
@@ -279,14 +333,21 @@ class World {
       .normalize()
       .lerp(new T.Vector3(0.74, 0.52, 0.33), detail)
     this.globe.rotation.y = this.spin + t * 0.027 + turn
+    this.orbiters.rotation.z = -0.4
+    u.moonCount.value = this.moons
     this.orbiters.children.forEach((obj, i) => {
       const isMoon = i < this.moons
       const a = i * 2.4 + this.spin + t * (isMoon ? 0.24 : 0.93)
       const d = (isMoon ? 1.39 : 1.47) + 0.085 * (i % 4)
       obj.position.set(Math.cos(a) * d, Math.sin(a) * d * 0.57, Math.sin(a) * d * 0.82)
       obj.rotation.z = Math.atan2(Math.sin(a), 0.57 * Math.cos(a))
+      if (isMoon) {
+        const { x, y, z } = obj.position
+        const c = Math.cos(-0.4),
+          s = Math.sin(-0.4)
+        u.moonPosition.value[i].set(x * c - y * s, y * c + x * s, z, obj.scale.x)
+      } else obj.children[0].scale.y = 1 + 0.22 * Math.sin(25 * t + i)
     })
-    this.orbiters.rotation.z = -0.4
   }
   dispose() {
     this.surface.dispose()
@@ -299,11 +360,17 @@ class World {
 
 export class Universe {
   renderer: T.WebGLRenderer
+  readonly software: boolean
   private scene = new T.Scene()
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, 1, 16000)
   private atlas: T.Texture
   private maps: Textures
   private star
+  private belt = debris()
+  private lens: Lens
+  private effects = true
+  private flight = 0
+  private velocity = 0
   private worlds = new Map<Repo, World>()
   constructor(canvas: HTMLCanvasElement, wake: () => void) {
     this.renderer = new T.WebGLRenderer({
@@ -312,7 +379,15 @@ export class Universe {
       antialias: true,
       powerPreference: 'high-performance',
     })
-    this.renderer.setPixelRatio(Math.min(1.75, devicePixelRatio))
+    this.lens = new Lens(this.renderer)
+    const gl = this.renderer.getContext()
+    const debug = gl.getExtension('WEBGL_debug_renderer_info')
+    this.software =
+      !!debug &&
+      /swiftshader|llvmpipe|software rasterizer/i.test(
+        gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+      )
+    this.renderer.setPixelRatio(this.software ? 0.72 : Math.min(1.75, devicePixelRatio))
     this.camera.position.z = 8000
     this.maps = new Textures(wake)
     this.atlas = new T.TextureLoader().load('./terrain.webp', wake)
@@ -325,14 +400,34 @@ export class Universe {
     this.star.renderOrder = -2
     const key = new T.DirectionalLight(0xffe6c6, 3.8)
     key.position.set(5, 3, 2)
-    this.scene.add(this.star, key, new T.AmbientLight(0xacc7ff, 0.63))
+    this.scene.add(this.belt.orbit, this.star, key, new T.AmbientLight(0xacc7ff, 0.63))
   }
   resize(w: number, h: number) {
     this.renderer.setSize(w, h, false)
     Object.assign(this.camera, { left: -w / 2, right: w / 2, top: h / 2, bottom: -h / 2 })
     this.camera.updateProjectionMatrix()
   }
-  begin(x: number, y: number, r: number, time: number, flight: number) {
+  begin(
+    x: number,
+    y: number,
+    r: number,
+    time: number,
+    flight: number,
+    effects: boolean,
+    velocity: number,
+    yaw: number,
+  ) {
+    this.effects = effects
+    this.flight = flight
+    this.velocity = velocity
+    const { orbit, dust } = this.belt
+    orbit.visible = effects && flight < 0.67
+    if (orbit.visible) {
+      orbit.position.set(x, -y, -730)
+      orbit.scale.setScalar(r * (innerWidth < 740 ? 1.06 : 1))
+      dust.rotation.z = -yaw + time * 0.009
+      dust.material.opacity = 0.58 * (1 - flight / 0.67)
+    }
     this.star.material.uniforms.visibility.value = 1 - T.MathUtils.smoothstep(flight, 0.45, 0.95)
     this.star.position.set(x, -y, -1000)
     this.star.scale.setScalar(r * 6.5)
@@ -350,7 +445,7 @@ export class Universe {
     w.draw(...params)
   }
   finish() {
-    this.renderer.render(this.scene, this.camera)
+    this.lens.render(this.scene, this.camera, this.effects, this.flight, this.velocity)
     if (this.worlds.size > 110)
       for (const [r, w] of this.worlds) if (!w.group.visible) this.remove(r, w)
   }

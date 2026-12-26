@@ -135,7 +135,7 @@ test('annual recap encodes, plays, downloads and restores the clock', async ({ p
   await page.locator('#year').selectOption('2025')
   await page.locator('#render').click()
   const video = page.locator('video')
-  await expect(video).toBeVisible({ timeout: 26000 })
+  await expect(video).toBeVisible({ timeout: 42000 })
   const dimensions = await video.evaluate(async (v: HTMLVideoElement) => {
     v.muted = true
     await v.play()

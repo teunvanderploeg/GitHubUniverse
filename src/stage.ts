@@ -1,3 +1,4 @@
+import { Nebula } from './nebula'
 import { activity, order, routes, type Profile, type Repo } from './model'
 import { biome } from './palette'
 import { orbitSchedule, position, type Position } from './layout'
@@ -13,6 +14,13 @@ const circle = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number) 
 }
 export class Stage {
   sky = new Image()
+  nebula = document.querySelector<HTMLCanvasElement>('#nebula')!
+  clouds = new Nebula(this.nebula, () => (this.dirty = true))
+  effects = true
+  private directed = false
+  private pulses = new Map<string, { time: number; kind: string }>()
+  private previousZoom = 1
+  private initialYaw = 0
   space = document.querySelector<HTMLCanvasElement>('#space')!
   lines = document.querySelector<HTMLCanvasElement>('#lines')!
   ctx = this.lines.getContext('2d')!
@@ -64,7 +72,9 @@ export class Stage {
       try {
         const { Universe } = await import('./worlds')
         this.gpu = new Universe(this.space, () => (this.dirty = true))
+        if (this.gpu.software) this.effects = false
         this.resize()
+        void this.clouds.init().catch(() => (this.nebula.hidden = true))
         this.space.addEventListener('webglcontextlost', () => {
           this.gpu = undefined
           this.fallback()
@@ -91,6 +101,7 @@ export class Stage {
   }
   set(p: Profile, at: number) {
     this.gpu?.clear()
+    this.pulses.clear()
     this.tags.clear()
     this.ui.replaceChildren()
     this.profile = p
@@ -111,6 +122,33 @@ export class Stage {
     this.now = at
     this.revision++
     this.dirty = true
+  }
+  pulse(name: string, kind: string) {
+    this.pulses.set(name, { time: this.time, kind })
+    this.dirty = true
+  }
+  direct(repo?: Repo, part?: number) {
+    if (part === undefined) {
+      this.directed = false
+      this.yaw = this.initialYaw
+      this.target = this.flight = 0
+      this.aimed = undefined
+      this.dirty = true
+      return
+    }
+    if (!this.directed) this.initialYaw = this.yaw
+    this.directed = true
+    const ease = (x: number) => {
+      const a = clamp(x, 0, 1)
+      return a * a * (3 - 2 * a)
+    }
+    const close = repo && repo.created <= this.now
+    this.aimed = close ? repo : undefined
+    const zoom = this.motion ? ease((part - 0.2) * 4.4) * (1 - ease((part - 0.83) * 5.9)) : 1
+    this.flight = this.target = close ? zoom : 0
+    this.focusZoom = this.motion ? 1.09 + part * 0.1 : 1
+    this.spin = this.motion ? part * 0.72 : 0
+    this.yaw = this.initialYaw + (this.motion ? Math.sin(part * Math.PI) * 0.11 : 0)
   }
   focus(r?: Repo) {
     if (r) {
@@ -204,7 +242,7 @@ export class Stage {
     const originX = w * 0.505,
       originY = h * (mobile ? 0.485 : 0.47)
     const unit = mobile ? Math.min(w / 395, (h - 200) / 455) : Math.min(w / 1350, (h - 100) / 745)
-    const base = unit * this.scale
+    const base = Math.max(0.085, unit) * this.scale
     const yaw = this.yaw,
       cs = Math.cos(yaw),
       sn = Math.sin(yaw)
@@ -233,9 +271,11 @@ export class Stage {
       positions.set(repo, { x, y: y * (1 + this.lift), r: aim.r, z: y * 0.3, index, repo })
     }
     const selected = aimed ? positions.get(aimed) : undefined
-    const margin = mobile ? 0 : Math.min(w * 0.36, 426)
+    const margin = mobile ? 0 : this.directed ? -w * 0.28 : Math.min(w * 0.36, 426)
     const focusR = mobile
-      ? Math.min(w * 0.277, h * 0.134)
+      ? this.directed
+        ? Math.min(w * 0.32, h * 0.185)
+        : Math.min(w * 0.277, h * 0.134)
       : Math.min((w - margin) * 0.295, h * 0.29)
     const multiplier = selected ? Math.pow((focusR * this.focusZoom) / (base * selected.r), f) : 1
     const zoom = base * multiplier
@@ -245,7 +285,10 @@ export class Stage {
     this.indicator.textContent = Math.round(this.scale * 100) + '%'
     this.points = []
     c.clearRect(0, 0, w, h)
-    this.gpu?.begin(ox - w / 2, oy - h / 2, sun, this.time, f)
+    this.clouds.frame(w, h, this.time, yaw, this.effects && !!this.gpu, force)
+    const velocity = this.motion ? clamp(Math.log(zoom / this.previousZoom), -0.16, 0.16) : 0
+    this.previousZoom = zoom
+    this.gpu?.begin(ox - w / 2, oy - h / 2, sun, this.time, f, this.effects, velocity, yaw)
     const seen = new Map<Repo, Body>()
     for (const p of positions.values()) {
       const point = { ...p, x: ox + p.x * zoom, y: oy + p.y * zoom, r: p.r * zoom }
@@ -262,6 +305,39 @@ export class Stage {
     }
     if (this.tracks && f < 0.91) this.orbits(ox, oy, zoom, f)
     if (this.pathsOn && f < 0.82) this.drawRoutes(seen, f)
+    if (this.effects && this.motion) {
+      for (const point of this.points) {
+        const { repo, x, y, r, index } = point
+        const signal = this.pulses.get(repo.name)
+        const age = signal ? this.time - signal.time : 10
+        if (age > 3 && signal) this.pulses.delete(repo.name)
+        if (age < 3) {
+          const k = age / 3
+          c.save()
+          c.globalAlpha = 1 - k
+          c.strokeStyle =
+            signal?.kind === 'release'
+              ? '#ffcd72'
+              : signal?.kind === 'merge'
+                ? '#cf94ff'
+                : '#83f8e7'
+          c.lineWidth = 2
+          c.beginPath()
+          c.arc(x, y, r + 5 + 85 * Math.sqrt(k), 0, tau)
+          c.stroke()
+          c.restore()
+        }
+        // Material condenses onto new planets as their seats fill in.
+        if (!f && r < position(repo, index, mobile).r * zoom * 0.94) {
+          c.fillStyle = '#ffdeb791'
+          for (let j = 0; j < 68; j++) {
+            const angle = index + j * 2.39 + this.time * 2
+            const d = (1.15 + (j % 17) * 0.18) * r
+            circle(c, x + d * Math.cos(angle), y + d * 0.58 * Math.sin(angle), 0.6 + (j % 3) * 0.42)
+          }
+        }
+      }
+    }
     if (!this.gpu) {
       const g = c.createRadialGradient(ox, oy, 0, ox, oy, sun * 3)
       g.addColorStop(0, 'white')
@@ -372,7 +448,7 @@ export class Stage {
   private label(f: number) {
     const taken: number[][] = []
     const unused = new Set(this.tags.values())
-    if (!this.labels || f > 0.24) {
+    if (!this.labels || this.directed || f > 0.24) {
       for (const el of unused) el.hidden = true
       return
     }
@@ -387,7 +463,9 @@ export class Stage {
       const left = clamp(x, width / 2 + 8, this.w - width / 2 - 8)
       const top = y + r + (this.mobile ? 13 : 18)
       if (
-        top > this.h - (this.mobile ? 121 : 111) ||
+        top > this.h - (this.mobile ? 97 : 125) ||
+        (top > this.h - (this.mobile ? 139 : 173) &&
+          Math.abs(left - this.w / 2) < (this.mobile ? 165 : 200) + width / 2) ||
         top < (this.mobile ? 145 : 89) ||
         (top < 180 && left < 300 && !this.mobile)
       )

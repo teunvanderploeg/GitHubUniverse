@@ -15,6 +15,7 @@
   </head>
   <body>
     <main>
+      <canvas id="nebula" aria-hidden="true" hidden></canvas>
       <canvas id="lines" aria-hidden="true"></canvas>
       <canvas
         id="space"
@@ -32,6 +33,14 @@
         <nav>
           <button id="guide" aria-label="Field guide">
             <i data-icon="BookOpen"></i><span>Field guide</span>
+          </button>
+          <button
+            id="live"
+            aria-label="Live activity"
+            aria-pressed="false"
+            title="Watch public activity"
+          >
+            <i data-icon="Radio"></i><span>Live</span>
           </button>
           <button id="share" class="pill" aria-label="Share">
             <i data-icon="Share2"></i><span>Share</span>
@@ -75,11 +84,13 @@
         <button class="primary" id="another">Find another user</button>
       </div>
       <div id="dock">
-        <div class="hint">
-          <i data-icon="Move"></i><span id="drag">Drag to orbit</span><b>·</b
-          ><i data-icon="Mouse"></i>Scroll to zoom<b>·</b><i data-icon="MousePointer2"></i>Select a
-          planet
-        </div>
+        <section id="expeditions" aria-label="Explore the galaxy">
+          <button id="tour" class="glass" aria-label="Guided tour">
+            <i data-icon="CirclePlay"></i>Guided tour
+          </button>
+          <button id="fly" class="glass"><i data-icon="Rocket"></i>Fly ship</button>
+          <button id="network" class="glass"><i data-icon="Network"></i>Connections</button>
+        </section>
         <section id="timeline" class="glass" aria-label="Time travel">
           <button id="play" aria-label="Play history"><i data-icon="Play"></i></button>
           <output id="date" for="seek"></output>
@@ -107,6 +118,8 @@
         <span>Rendering recap</span><progress max="1"></progress><button id="stop">Cancel</button>
       </div>
     </main>
+    <section id="expedition" tabindex="-1" hidden></section>
+    <aside id="profiler" hidden aria-label="Performance monitor"></aside>
     <dialog aria-labelledby="modal-title">
       <div class="dialog-head">
         <h2 id="modal-title"></h2>

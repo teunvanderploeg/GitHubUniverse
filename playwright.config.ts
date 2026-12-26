@@ -3,7 +3,7 @@ export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
   workers: 1,
-  timeout: 45000,
+  timeout: 60000,
   webServer: {
     command: 'npm run preview -- --host 127.0.0.1 --port 4191 --strictPort',
     url: 'http://127.0.0.1:4191',

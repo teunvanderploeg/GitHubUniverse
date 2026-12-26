@@ -9,9 +9,14 @@ import {
   Info,
   Layers,
   Minus,
-  Mouse,
-  MousePointer2,
-  Move,
+  Rocket,
+  Network,
+  Radio,
+  CirclePlay,
+  ArrowDownToLine,
+  Volume2,
+  VolumeX,
+  SkipForward,
   Pause,
   Play,
   Plus,
@@ -45,9 +50,14 @@ const icons = {
   Info,
   Layers,
   Minus,
-  Mouse,
-  MousePointer2,
-  Move,
+  Rocket,
+  Network,
+  Radio,
+  CirclePlay,
+  ArrowDownToLine,
+  Volume2,
+  VolumeX,
+  SkipForward,
   Pause,
   Play,
   Plus,
@@ -107,12 +117,87 @@ export function notify(msg: string, delay = 4200) {
   $('notice').hidden = false
   timer = window.setTimeout(() => ($('notice').hidden = true), delay)
 }
-export function guide() {
+export function guide(profile: Profile, at: number, renderer: string) {
+  const active = profile.repos.filter((r) => r.created <= at)
+  const surveyed = active.filter((r) => r.history)
+  const people = new Set(
+    surveyed.flatMap((r) =>
+      r
+        .history!.commits.filter((c) => c.date <= at)
+        .map((c) => c.author)
+        .filter(Boolean),
+    ),
+  )
+  const engine = [
+    [
+      'Data',
+      number(surveyed.length) +
+        ' of ' +
+        number(active.length) +
+        ' visible worlds have loaded history. ' +
+        (profile.mode === 'demo'
+          ? 'The offline demo uses fictional records.'
+          : 'Only public records are projected. Each snapshot stores dates and identifiers without commit messages or email addresses.'),
+    ],
+    [
+      'Time',
+      month(at, true) +
+        ' · ' +
+        number(people.size) +
+        ' linked authors so far. The timeline looks up changes by date. A new planet takes a seat in the inner system, moving at most one existing planet.',
+    ],
+    [
+      'Graphics',
+      renderer +
+        '. Planet textures come from Blender. A seed derived from the repository name controls axial tilt and surface features. The camera culls distant planets. Press P in the galaxy to see frame timing.',
+    ],
+    [
+      'City',
+      'A worker reconstructs file changes from a compact history. Buildings share six Blender meshes. The terrain splits into smaller tiles as the camera gets closer. Choose Land on planet to explore.',
+    ],
+  ]
+  const controls =
+    '<details class="engine"><summary>Inside the engine</summary><div>' +
+    engine
+      .map(
+        ([label], i) =>
+          '<button data-engine-tab="' +
+          i +
+          '" aria-pressed="' +
+          (i === 0) +
+          '">' +
+          label +
+          '</button>',
+      )
+      .join('') +
+    '</div><p id="engine-description">' +
+    esc(engine[0][1]) +
+    '</p><a target="_blank" rel="noopener noreferrer" href="https://github.com/teunvanderploeg/GitHubUniverse/blob/main/docs/engineering.md">Engineering notes ↗</a></details>'
   const rows = [
     [
       icon('Sun'),
       'One star per profile',
       'Drag to orbit, scroll or pinch to zoom. Pick a planet or use the repository list. The inner orbits favor recent projects and different languages.',
+    ],
+    [
+      icon('Rocket'),
+      'Pilot a ship',
+      'Use W and S for thrust, A and D to turn, and the arrow keys to steer. Choose a destination and try autopilot or hyperspace. Land to explore on foot.',
+    ],
+    [
+      icon('ArrowDownToLine'),
+      'Walk through the code',
+      'Land on a planet. Districts group files by folder. Select a tower to inspect a file and follow its changes. Check the survey for gaps and estimated heights.',
+    ],
+    [
+      icon('Network'),
+      'Follow connections',
+      'Travel to related public developers, forks and organizations. Start Live to watch for new public activity. GitHub may delay events.',
+    ],
+    [
+      icon('CirclePlay'),
+      'Watch the guided tour',
+      'Follow highlights picked from loaded history, then explore a stop yourself. The music is optional. Press P in the galaxy to see frame timing and rendering details.',
     ],
     [
       icon('Globe2'),
@@ -152,12 +237,22 @@ export function guide() {
   ]
   modal(
     'Field guide',
-    rows
-      .map(
-        ([svg, title, txt]) =>
-          '<div class="field">' + svg + '<p><strong>' + title + '</strong>' + txt + '</p></div>',
-      )
-      .join('') + '<button class="secondary" id="try-demo">Explore the offline demo</button>',
+    controls +
+      rows
+        .map(
+          ([svg, title, txt]) =>
+            '<div class="field">' + svg + '<p><strong>' + title + '</strong>' + txt + '</p></div>',
+        )
+        .join('') +
+      '<button class="secondary" id="try-demo">Explore the offline demo</button>',
+  )
+  const tabs = dialog.querySelectorAll<HTMLButtonElement>('[data-engine-tab]')
+  tabs.forEach(
+    (b, index) =>
+      (b.onclick = () => {
+        tabs.forEach((t) => t.setAttribute('aria-pressed', String(t === b)))
+        $('engine-description').textContent = engine[index][1]
+      }),
   )
 }
 export function details(p: Profile, r: Repo, at: number, busy: boolean) {
@@ -191,8 +286,12 @@ export function details(p: Profile, r: Repo, at: number, busy: boolean) {
     '</p><p class="note">' +
     (r.fork ? 'Forked ' : 'Created ') +
     since +
-    (dormant ? ' · Dormant ruins' : ' · ' + name) +
-    '</p>'
+    (dormant ? (r.archived ? ' · Archived ruins' : ' · Dormant ruins') : ' · ' + name) +
+    '</p><div class="launch"><button class="primary" id="land">' +
+    icon('ArrowDownToLine') +
+    'Land on planet</button><button id="fly-from" class="secondary">' +
+    icon('Rocket') +
+    'Fly ship</button></div>'
   if (!h)
     return (
       meta +

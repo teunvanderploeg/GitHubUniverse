@@ -19,7 +19,13 @@ import { read, save } from './cache'
 import { biome } from './palette'
 import { demo } from './demo'
 import { $, details, dialog, esc, guide, icon, modal, notify, number } from './ui'
-import { record, videoType } from './recap'
+import { DURATION, record, videoType } from './recap'
+import { expedition } from './expedition'
+import { Monitor } from './monitor'
+import { Feed } from './feed'
+const feed = new Feed()
+const monitor = new Monitor()
+let away = false
 
 const params = new URLSearchParams(location.search)
 const seek = $<HTMLInputElement>('seek')
@@ -78,6 +84,7 @@ function url() {
     target.searchParams.set('user', p.login)
   if (repo) target.searchParams.set('repo', repo.name)
   if (at < p.asOf) target.searchParams.set('at', String(Math.round(at)))
+  if (params.has('webgl')) target.searchParams.set('webgl', '1')
   if (params.has('flat')) target.searchParams.set('flat', '1')
   return target.href
 }
@@ -119,7 +126,7 @@ function summary() {
             ? 'Rate limited'
             : 'GitHub'
   $('source').textContent = [
-    source,
+    source + (feed.changed ? ' + updates' : ''),
     month(p.asOf, true),
     p.more ? 'Partial profile' : '',
     waiting.size ? 'Loading history…' : '',
@@ -164,6 +171,8 @@ function panel(force = false) {
   el.innerHTML = details(p, repo, at, waiting.has(repo))
   el.querySelectorAll('details').forEach((x, i) => (x.open = !!expanded[i]))
   el.scrollTop = top
+  $('land').onclick = () => openMode('surface')
+  $('fly-from').onclick = () => openMode('flight')
   if ($('retry')) $('retry').onclick = () => repo && enrich(repo, true)
   if ($('replay'))
     $('replay').onclick = () => {
@@ -205,7 +214,12 @@ function visit(r?: Repo) {
   } else if (previous) $('index').focus({ preventScroll: true })
 }
 function enrich(r: Repo, retry = false) {
-  if (p.mode !== 'live' || waiting.has(r) || (!retry && r.history)) return
+  if (
+    (p.mode !== 'live' && !(retry && p.mode === 'snapshot')) ||
+    waiting.has(r) ||
+    (!retry && r.history)
+  )
+    return
   if (!budget()) {
     notify(limitMessage())
     return
@@ -223,7 +237,7 @@ function enrich(r: Repo, retry = false) {
       const h = await fetchHistory(owner.login, r, publicGet(signal, quota), signal)
       if (!signal.aborted) {
         r.history = h
-        save(owner)
+        if (!feed.changed) save(owner)
       }
     } catch {
       if (!signal.aborted)
@@ -245,7 +259,7 @@ async function load(
   fresh = false,
   initial = false,
 ) {
-  if (busy) return
+  if (busy || away) return
   loadingController?.abort()
   const request = (loadingController = new AbortController())
   loading = true
@@ -274,6 +288,8 @@ async function load(
         }
     }
     if (request.signal.aborted) return
+    feed.stop(true)
+    deferredLive = false
     controller.abort()
     controller = request
     queue = Promise.resolve()
@@ -295,6 +311,12 @@ async function load(
     const target = initial ? p.repos.find((r) => r.name === params.get('repo')) : undefined
     visit(target)
     summary()
+    if (initial) {
+      const mode = params.get('mode')
+      if (mode === 'flight' || mode === 'connections' || (mode === 'surface' && target)) {
+        queueMicrotask(() => openMode(mode))
+      }
+    }
     if (cached) notify('GitHub unavailable. Showing cached public data.')
     else if (p.mode === 'live' && budget() > 10 && !target)
       stage.sorted.slice(0, 2).forEach((r) => enrich(r))
@@ -387,7 +409,11 @@ function coverage() {
     '<p>' +
       (fixture
         ? 'Fictional offline data. No GitHub requests.'
-        : (live ? 'Public GitHub lookup' : 'Bundled public snapshot') +
+        : (feed.changed
+            ? 'Public catalog with observed live updates'
+            : live
+              ? 'Public GitHub lookup'
+              : 'Bundled public snapshot') +
           ' from ' +
           month(p.asOf, true) +
           '.') +
@@ -445,6 +471,7 @@ function settings() {
     ['tracks', 'Orbit lines'],
     ['pathsOn', 'Dependency routes'],
     ['motion', 'Animate worlds'],
+    ['effects', 'Cinematic effects'],
   ] as const
   modal(
     'Display settings',
@@ -460,6 +487,9 @@ function settings() {
           '></label>',
       )
       .join('') +
+      '<label class="row">Performance monitor (P)<input type="checkbox" id="setting-monitor" ' +
+      (monitor.active ? 'checked' : '') +
+      '></label>' +
       '<button class="secondary" id="center">Reset view</button><a class="secondary" id="graphics" href="#">Switch to ' +
       (flat ? '3D galaxy' : '2D map') +
       '</a>',
@@ -471,6 +501,7 @@ function settings() {
         stage.dirty = true
       }),
   )
+  $('setting-monitor').onchange = () => monitor.toggle()
   $('center').onclick = () => {
     stage.reset()
     dialog.close()
@@ -512,11 +543,15 @@ function recap() {
   const complete = p.repos.filter((r) => r.history && !r.history.gaps.includes('commits')).length
   modal(
     'Year recap',
-    '<p>Record a 12-second trip through @' +
+    '<p>Record a ' +
+      DURATION +
+      '-second trip through @' +
       esc(p.login) +
       '’s galaxy. Keep this tab visible while the video renders locally.</p><label for="year">Year</label><select id="year">' +
       years.map((y) => '<option>' + y + '</option>').join('') +
-      '</select><p class="note">Includes loaded public history only. ' +
+      '</select><label for="format">Video format</label><select id="format"><option value="landscape">Landscape · 1280 × 720</option><option value="portrait" ' +
+      (innerWidth < innerHeight ? 'selected' : '') +
+      '>Portrait · 720 × 1280</option></select><label class="row">Include original soundtrack<input id="music" type="checkbox" checked></label><p class="note">Includes loaded public history only. ' +
       complete +
       ' of ' +
       p.repos.length +
@@ -532,6 +567,9 @@ function recap() {
       const y = Number($<HTMLSelectElement>('year').value)
       const previous = repo,
         when = at
+      const portrait = $<HTMLSelectElement>('format').value === 'portrait'
+      const music = $<HTMLInputElement>('music').checked
+      let silent = false
       dialog.close()
       visit()
       stage.reset()
@@ -539,21 +577,37 @@ function recap() {
       document.body.classList.add('busy')
       $('record').hidden = false
       try {
-        const task = record(stage, p, y, (t, amount) => {
-          time(t)
-          // In the first calendar year, the star can predate every repository.
-          if (t < from) stage.seek(t)
-          document.querySelector('progress')!.value = amount
-        })
+        const task = record(
+          stage,
+          p,
+          y,
+          (t, amount) => {
+            time(t)
+            // In the first calendar year, the star can predate every repository.
+            if (t < from) stage.seek(t)
+            document.querySelector('progress')!.value = amount
+          },
+          {
+            portrait,
+            music,
+            onSilent: () => {
+              silent = true
+            },
+          },
+        )
         $('stop').onclick = task.cancel
         const file = await task.result
         if (file && file.size) {
           if (clip) URL.revokeObjectURL(clip)
           clip = URL.createObjectURL(file)
-          const filename = p.login + '-' + y + (file.type.includes('mp4') ? '.mp4' : '.webm')
+          const filename =
+            p.login + '-' + y + (file.type.startsWith('video/mp4') ? '.mp4' : '.webm')
           modal(
             'Your recap is ready',
-            '<video controls playsinline src="' +
+            (silent
+              ? '<p role="status">The soundtrack was unavailable. The video is silent.</p>'
+              : '') +
+              '<video controls playsinline src="' +
               clip +
               '" style="max-height:46vh;width:100%;border-radius:10px"></video><a class="primary" download="' +
               esc(filename) +
@@ -577,6 +631,147 @@ function recap() {
       }
     }
 }
+function visitorGet(signal: AbortSignal) {
+  const get = publicGet(signal, quota)
+  return async (path: string) => {
+    if (!budget()) throw new Quota()
+    return get(path)
+  }
+}
+function openMode(mode: Parameters<typeof expedition>[0]) {
+  if (!p || busy || away || loading || !p.repos.length) return
+  setPlaying(false)
+  away = true
+  $('notice').hidden = true
+  expedition(mode, {
+    profile: p,
+    at,
+    repo,
+    flat,
+    stage,
+    get: visitorGet,
+    hasUpdate: (name) => feed.hasUpdate(name),
+    onChange: (next, r) => {
+      if (next === 'tour') return
+      const nextUrl = new URL(url())
+      nextUrl.searchParams.set('mode', next)
+      if (r) nextUrl.searchParams.set('repo', r.name)
+      previousURL = nextUrl.href
+      history.replaceState(null, '', previousURL)
+    },
+    onVisit: (r, t) => {
+      visit(r)
+      if (t) {
+        time(t)
+        sync()
+      }
+    },
+    onTravel: (login) => void load(login, 'live'),
+    onExit: () => {
+      away = false
+      sync()
+      stage.focus(repo)
+      time(at)
+    },
+  })
+}
+function updateLive() {
+  const events = feed.take()
+  if (!events.length) return
+  const { signal } = controller
+  const owner = p
+  const get = visitorGet(signal)
+  const latest = events.at(-1)!
+  notify(
+    latest.label +
+      ' · ' +
+      latest.repo +
+      (events.length > 1 ? ' and ' + (events.length - 1) + ' more' : ''),
+  )
+  for (const e of events) stage.pulse(e.repo, e.kind)
+  // Limit enrichment to two worlds per poll and keep the original snapshot
+  // separate from the cache. A partial response must not erase known history.
+  queue = queue.then(async () => {
+    if (signal.aborted || !budget()) {
+      summary()
+      return
+    }
+    const changes = new Map<Repo, Repo['history']>()
+    const missing: Repo[] = []
+    try {
+      if (events.some((e) => !owner.repos.some((r) => r.name === e.repo))) {
+        const fresh = await catalog(owner.login, get, 1)
+        for (const candidate of fresh.repos)
+          if (
+            events.some((e) => e.repo === candidate.name) &&
+            !owner.repos.some((r) => r.name === candidate.name)
+          )
+            missing.push(candidate)
+      }
+      for (const event of events.slice(-2)) {
+        const r = [...owner.repos, ...missing].find((r) => r.name === event.repo)
+        if (!r || budget() < 5 || event.kind === 'fork') continue
+        const h = await fetchHistory(owner.login, r, get, signal)
+        if (r.history) {
+          if (h.gaps.includes('commits'))
+            h.commits = [
+              ...new Map([...r.history.commits, ...h.commits].map((c) => [c.sha, c])).values(),
+            ].sort((a, b) => a.date - b.date)
+          if (h.gaps.includes('releases'))
+            h.releases = [
+              ...new Map([...r.history.releases, ...h.releases].map((c) => [c.tag, c])).values(),
+            ]
+          if (h.gaps.includes('pull requests'))
+            h.pulls = [
+              ...new Map([...r.history.pulls, ...h.pulls].map((c) => [c.number, c])).values(),
+            ]
+          if (h.gaps.includes('languages')) h.languages = r.history.languages
+          if (h.gaps.includes('dependencies')) h.dependencies = r.history.dependencies
+        }
+        changes.set(r, h)
+      }
+    } catch {
+      if (!signal.aborted)
+        notify(budget() ? 'Activity received. History refresh delayed.' : limitMessage())
+    }
+    if (signal.aborted) return
+    if (away || busy) {
+      deferredLive = true
+    }
+    const following = at === owner.asOf
+    for (const [r, h] of changes) r.history = h
+    owner.repos.push(...missing)
+    owner.asOf = Math.max(owner.asOf, Date.now())
+    for (const event of events) {
+      const world = owner.repos.find((r) => r.name === event.repo)
+      if (world && event.kind === 'push') world.pushed = Math.max(event.at, world.pushed)
+    }
+    if (following) at = owner.asOf
+    if (!away && !busy) refreshLive()
+  })
+}
+let deferredLive = false
+function refreshLive() {
+  deferredLive = false
+  if (p.repos.length !== stage.sorted.length) {
+    stage.set(p, at)
+    stage.focus(repo)
+    $('empty').hidden = !!p.repos.length
+    $('dock').hidden = $('controls').hidden = !p.repos.length
+  }
+  stage.refresh(at)
+  range()
+  time(at)
+  panel(true)
+  summary()
+  sync()
+}
+$('tour').onclick = () => openMode('tour')
+$('network').onclick = () => openMode('connections')
+$('fly').onclick = () => openMode('flight')
+$('live').onclick = () => {
+  if (p && !loading) feed.open(p, visitorGet)
+}
 function play() {
   if (!p || !p.repos.length || busy) return
   if (at >= end) time(from)
@@ -585,7 +780,16 @@ function play() {
 $('home').onclick = () => load()
 $('another').onclick = $('search').onclick = find
 $('guide').onclick = () => {
-  guide()
+  if (!p) return
+  guide(
+    p,
+    at,
+    !stage.gpu
+      ? 'Canvas 2D'
+      : stage.nebula.dataset.api === 'WebGPU' && !stage.nebula.hidden
+        ? 'WebGL 2 plus WebGPU clouds'
+        : 'WebGL 2',
+  )
   $('try-demo').onclick = offline
 }
 $('share').onclick = share
@@ -612,11 +816,13 @@ document.addEventListener('keydown', (e) => {
     e.altKey ||
     e.metaKey ||
     dialog.open ||
+    away ||
     busy ||
     !p ||
     e.target instanceof HTMLInputElement
   )
     return
+  if (e.code === 'KeyP' && !e.repeat) monitor.toggle()
   if (e.key === 'Escape' && repo) visit()
   if (e.key === '/') {
     e.preventDefault()
@@ -639,7 +845,10 @@ let last = 0
 function animate(now: number) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
-  if (!busy && !document.hidden) {
+  if (!document.hidden) monitor.update(now, stage, away)
+  if (!busy && !away && !document.hidden) {
+    if (deferredLive) refreshLive()
+    if (feed.active && !loading && !playing && !dialog.open) updateLive()
     if (playing && !dialog.open && !loading) {
       progress += (dt * speed) / 11
       time(clock ? clock(progress) : at + (dt * speed * (end - from)) / 24)
