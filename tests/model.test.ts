@@ -26,7 +26,14 @@ test('snapshot fields contain only public projected metadata', () => {
     assert.ok(r.history)
     let prev = 0
     for (const c of r.history.commits) {
-      assert.deepEqual(Object.keys(c).sort(), ['author', 'date', 'sha'])
+      assert.deepEqual(
+        Object.keys(c).sort(),
+        c.subject ? ['author', 'date', 'sha', 'subject'] : ['author', 'date', 'sha'],
+      )
+      if (c.subject) {
+        assert.doesNotMatch(c.subject, /[\r\n]/)
+        assert.ok(Array.from(c.subject).length <= 140)
+      }
       assert.match(c.sha, /^[0-9a-f]{40}$/)
       assert.ok(c.date >= prev)
       prev = c.date

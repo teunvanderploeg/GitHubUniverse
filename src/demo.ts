@@ -37,6 +37,17 @@ export function demo(total = 12): Profile {
           sha: (j + 20000000).toString(16),
           date: date(j / count),
           author: ['luna', 'kai', 'rhea', 'cosmo'][j % 4],
+          subject: [
+            'Draw harbor lights after sunset',
+            'Add a compass to the pilot view',
+            'Smooth the orbital camera',
+            'Map the outer islands',
+            'Synchronize the station clock',
+            'Fix reflections in shallow water',
+            'Update the launch sequence',
+            'Rebuild the transfer station',
+            'Add tests for the landing gear',
+          ][(i + j) % 9],
         })),
         releases: [
           { at: date(0.23), tag: 'v1.0' },

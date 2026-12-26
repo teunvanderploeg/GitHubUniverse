@@ -1,4 +1,4 @@
-export type Commit = { date: number; sha: string; author: string }
+export type Commit = { date: number; sha: string; author: string; subject?: string }
 export type Pull = { at: number; closed: number; merged: boolean; number: number }
 export type Release = { at: number; tag: string }
 export type Dependency = { name: string; file: string }

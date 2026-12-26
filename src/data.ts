@@ -1,4 +1,5 @@
 import { validLogin, type Profile, type Repo, type History, type Dependency } from './model'
+import { subject } from './subject'
 export type Page = { data: any; next: boolean; pollSeconds?: number }
 export type Get = (path: string) => Promise<Page>
 export class Quota extends Error {}
@@ -142,6 +143,7 @@ export async function history(
       date: Date.parse(c.commit.committer.date),
       sha: c.sha,
       author: c.author?.login ?? '',
+      subject: subject(c.commit.message),
     }))
     .sort((a, b) => a.date - b.date)
   const releases = (await collect('releases', 'releases'))

@@ -62,7 +62,10 @@ test('commits sort by committer date, drafts are excluded and gaps are reported'
       return {
         data: [2, 1].map((n) => ({
           sha: String(n),
-          commit: { committer: { date: '2020-01-0' + n }, message: 'private email' },
+          commit: {
+            committer: { date: '2020-01-0' + n },
+            message: 'Refine the orbit controls\n\nprivate email',
+          },
         })),
         next: false,
       }
@@ -81,6 +84,7 @@ test('commits sort by committer date, drafts are excluded and gaps are reported'
     h.commits.map((x) => x.sha),
     ['1', '2'],
   )
+  assert.equal(h.commits[0].subject, 'Refine the orbit controls')
   assert.equal(h.releases.length, 1)
   assert.deepEqual(h.gaps, ['pull requests', 'languages'])
   assert.doesNotMatch(JSON.stringify(h), /private email/)

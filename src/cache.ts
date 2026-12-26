@@ -1,6 +1,6 @@
 import type { Profile } from './model'
 const ttl = 30 * 60 * 1000
-const prefix = 'universe.1.'
+const prefix = 'universe.2.'
 // Persist only projected public records. Avoid evicting other apps on the same origin.
 export function read(login: string, stale = false): Profile | undefined {
   try {
