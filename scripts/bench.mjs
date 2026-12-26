@@ -16,6 +16,7 @@ try {
     [snap.repos.length, false],
     [1000, true],
     [1000, false],
+    [snap.repos.length, false, 'timelapse'],
     [snap.repos.length, false, 'flight'],
     [snap.repos.length, false, 'surface'],
   ]) {
@@ -39,7 +40,9 @@ try {
         ? '?mode=surface&repo=BureauProfiel'
         : mode === 'flight'
           ? '?mode=flight'
-          : ''
+          : mode === 'timelapse'
+            ? '?repo=BureauProfiel'
+            : ''
     await page.goto('http://127.0.0.1:4192/' + query)
     await page.waitForSelector('#username:not(:empty)', { state: 'attached' })
     if (!flat) await page.waitForSelector('#space[data-engine]')
@@ -48,7 +51,14 @@ try {
       await page.waitForTimeout(3600)
       await page.locator('[data-surface=fly]').click()
     }
-    if (mode === 'flight') await page.locator('.voyage').waitFor()
+    if (mode === 'timelapse') {
+      await page.locator('#replay').waitFor()
+      await page.waitForTimeout(1400)
+      await page.locator('#replay').click()
+    }
+    if (mode === 'flight') {
+      await page.locator('[aria-label="Target Prompt2Scroll"]').click()
+    }
     const data = await page.evaluate(
       async ([useFlat, currentMode]) => {
         const gl = useFlat
@@ -81,7 +91,8 @@ try {
         return {
           backend,
           clouds:
-            currentMode === 'galaxy' && !document.querySelector('#nebula').hidden
+            (currentMode === 'galaxy' || currentMode === 'timelapse') &&
+            !document.querySelector('#nebula').hidden
               ? document.querySelector('#nebula').dataset.api
               : undefined,
           meanFps: +(90000 / deltas.reduce((a, b) => a + b)).toFixed(1),

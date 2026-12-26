@@ -69,11 +69,9 @@ try {
     },
     async (p) => {
       await p.waitForTimeout(980)
-      await p.keyboard.down('w')
-      await p.waitForTimeout(1150)
-      await p.keyboard.up('w')
-      await click(p, '[data-fly=jump]')
-      await p.waitForTimeout(2360)
+      await click(p, '[aria-label="Target Prompt2Scroll"]')
+      await p.locator('.voyage[data-mode="In orbit"]').waitFor()
+      await p.waitForTimeout(1050)
     },
   )
   await take(

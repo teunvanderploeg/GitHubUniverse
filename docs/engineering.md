@@ -13,7 +13,7 @@ Requests use 100 rows per page and stop when the response has no next link. The 
 | Source | Browser bound | Retained fields |
 | --- | ---: | --- |
 | Owner repositories | 10 pages | Name, description, fork and archive flags, creation and push times, primary language, size, stars and default branch |
-| Default branch commits | 3 pages per repository | SHA, committer date and linked author login when present |
+| Default branch commits | 3 pages per repository | SHA, committer date, short public subject and linked author login when available |
 | Releases | 3 pages | Published time and tag, excluding drafts |
 | Pull requests | 3 pages | Number, creation and closing time, merged flag |
 | Languages | One response | Byte totals by language |
@@ -24,7 +24,7 @@ Requests use 100 rows per page and stop when the response has no next link. The 
 
 A live profile initially requests two histories when more than ten core requests remain. Further histories run in sequence when selected. The date under the username reveals coverage and a batch action. Starting another profile cancels outdated work. Rate-limit response headers and Retry-After govern the next attempt. Only the opt-in activity feed polls. The app can keep showing the current galaxy when new requests fail.
 
-[The cache](../src/cache.ts) stores up to four live profile projections below 900,000 serialized characters each. Fresh lifetime is 30 minutes from catalog acquisition. Stale reads after an error stop at 24 hours. Old entries are pruned on subsequent writes. Disabling storage leaves the in-memory map functional. Commit messages, Git author email addresses, raw API bodies and credentials have no fields in the saved profile.
+[The cache](../src/cache.ts) stores up to four live profile projections below 900,000 serialized characters each. Fresh lifetime is 30 minutes from catalog acquisition. Stale reads after an error stop at 24 hours. Old entries are pruned on subsequent writes. Disabling storage leaves the in-memory map functional. The [subject filter](../src/subject.ts) takes the first line of a public commit message, normalizes whitespace and keeps up to 140 Unicode code points. It omits lines that look like contact details, URLs, local paths or credentials. This is a heuristic. The projection omits message bodies, Git email fields and raw API responses. The viewer falls back to the short SHA when no subject is available.
 
 ### A second clock for live events
 
@@ -46,7 +46,9 @@ The trade graph is a name-based approximation. The parser chooses one current ma
 
 [The clock](../src/model.ts) uses UTC milliseconds. Commits are sorted once. An upper-bound binary search includes every event at or before a given time, including ties. Scrubbing back through a repository with hundreds of commits performs the same lookup as scrubbing forward. The skyline reads the resulting instance count.
 
-The galaxy plays 24 seconds of linear calendar time at normal speed. The histogram combines births and commits and scales bar heights logarithmically. The planet view leaves the scrubber linear but plays through unique commit, release and pull-request timestamps over 11 seconds. This keeps a busy weekend visible even when the repository has been quiet for years.
+The galaxy plays 24 seconds of linear calendar time at normal speed. The histogram combines births and commits and scales bar heights logarithmically. The [planet timeline](../src/events.ts) places a tick at creation, each distinct observed change and the survey cutoff. A binary search maps UTC time to a fractional position between ticks. Dragging snaps to the nearest tick. Dates before a fork was created share the creation tick and retain their original labels.
+
+The [activity inspector](../src/inspector.ts) orders commits, releases, pull-request openings and their merges or closures. The list includes later changes as navigation targets. The selected row, counts and skyline reflect the current clock. Play advances one row every 1.8 seconds at 1×. Timelapse interpolates through the distinct timestamps in 11 seconds at 1×. When multiple events share an instant, stepping preserves the chosen row. A share link adds a change identifier when the timestamp alone would select a different row.
 
 ### Why planets stay in place
 
@@ -107,6 +109,8 @@ A [worker](../src/citydata/worker.ts) reconstructs the projected changes, with a
 
 [Flight](../src/flight/navigation.ts) uses a perspective camera and a separate collision-safe arrangement that prioritizes a varied opening view. The galaxy map, flight and city share the selected project and date. The transition into the atmospheric city joins separate scenes. Distances and speeds are fictional. The [ship](../src/flight/ship.ts) derives a call sign, color, sweep, wingspan and spine from the username. Flight caps detailed spheres at 32 and release moons at eight per planet. Distant targets start as points. The fallback chart shares the movement model and supports landing.
 
+Clicking a globe casts a ray against the visible planetary spheres and sends the nearest hit to the same autopilot as a label or destination selection. The pilot turns toward a clear waypoint, limits acceleration until aligned and slows near the orbit radius. Manual thrust or steering takes over. A circular dead zone and a progressive response curve keep the ship steady near the center. The chase camera follows the turn with exponential damping. The cockpit follows the hull directly. Reduced motion removes bank and camera lag.
+
 [The navigator](../src/expedition.ts) suspends the galaxy animation, isolates keyboard focus and associates each view with an abort signal. Landing from flight returns to the ship on takeoff. Landing from the inspector returns to the planet. Changing modes cancels listeners, requests and rendering work for the outgoing view.
 
 [Connections](../src/network/graph.ts) collects linked contributors, public fork relationships and available public organizations. Shared history requires both accounts to have contributed to the same original project. Inherited fork commits are labeled separately. Gold marks the selected account, mint marks contributors and members, blue indicates fork history and violet spirals identify organizations. The starter chart bundles public relationships. Other profiles require an explicit scan for additional fork and membership evidence. Sampled scans are cached for 30 minutes. An animated crossing loads a fresh public profile subject to the same limits.
@@ -115,7 +119,7 @@ A [worker](../src/citydata/worker.ts) reconstructs the projected changes, with a
 
 [The renderer](../src/worlds.ts) caches textures per material family, shares sphere geometry, caps WebGL pixel density at 1.75 and culls bodies outside the viewport. The first 80 positions and the selected planet get detailed geometry. More distant bodies use Canvas sprites. Towers allocate only on a close visit. A shared mesh and per-instance transforms let the renderer grow each skyline with one instance count. Visible routes are bounded and deduplicated by endpoint pair.
 
-The [benchmark](../scripts/bench.mjs) starts a loopback production preview on port 4192. It opens a fresh Chromium page per scenario, waits for profile and renderer initialization, warms up for 15 animation frames and records 90 successive frame intervals. The city run waits for the descent and starts a flyover. Flight uses the initial chase camera. Mean FPS is the sample count divided by elapsed time. The 95th percentile uses the 86th sorted interval. See the [measured results](../README.md#measured-performance).
+The [benchmark](../scripts/bench.mjs) starts a loopback production preview on port 4192. It opens a fresh Chromium page per scenario, waits for profile and renderer initialization, warms up for 15 animation frames and records 90 successive frame intervals. The city run waits for the descent and starts a flyover. Flight measures the approach to Prompt2Scroll from the chase camera. The timeline run starts the BureauProfiel timelapse after its planet has come into view. Mean FPS is the sample count divided by elapsed time. The 95th percentile uses the 86th sorted interval. See the [measured results](../README.md#measured-performance).
 
 This measures browser callback cadence in a settled opening view. It does not measure GPU execution time, API throughput, startup time, worst-case zoom or export cost. Synthetic catalogs reuse metadata with unique names and omit histories. On machines with software rendering, compare the backend printed by the script before drawing conclusions.
 
@@ -148,6 +152,6 @@ npm test
 npm run build
 ```
 
-The Blender scripts also save editable ice, city and miniature scenes locally. To refresh the public starter profile, authenticate the GitHub CLI locally and run `npm run snapshot`. It reads up to 15 pages per history type. Then run `npm run cities` with a recent Git supporting `--no-lazy-fetch` and `npm run network` to refresh the related surveys. To rebuild just one city, run `npm run cities -- PloegShot`. Review changed names, descriptions, linked authors, dates and coverage flags before committing the new projection. The shipped frontend never invokes the CLI.
+The Blender scripts also save editable ice, city and miniature scenes locally. To refresh the public starter profile, authenticate the GitHub CLI locally and run `npm run snapshot`. It reads up to 15 pages per history type. Then run `npm run cities` with a recent Git supporting `--no-lazy-fetch` and `npm run network` to refresh the related surveys. To rebuild just one city, run `npm run cities -- PloegShot`. Review changed names, descriptions, commit subjects, linked authors, dates and coverage flags before committing the new projection. The shipped frontend never invokes the CLI.
 
 The [workflow](../.github/workflows/verify.yml) runs type checking, a production build, unit tests and Chromium tests on pushes to main and pull requests. Only main in the original repository deploys the verified static files and trailer to GitHub Pages.
