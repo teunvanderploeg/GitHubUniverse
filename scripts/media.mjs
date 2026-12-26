@@ -1,62 +1,61 @@
-// Post-production only. The inputs are raw 16:9 screen recordings and PNG captures.
+// npm run capture records independent takes at production resolution. Use the
+// measured timeline of each recording to trim off loading and setup frames.
 import sharp from 'sharp'
 import { execFileSync } from 'node:child_process'
-import { writeFileSync, mkdirSync } from 'node:fs'
-const root = '.local/'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+const root = '.local/reel/'
 const out = 'docs/media/'
+const takes = JSON.parse(readFileSync(root + 'takes.json'))
 mkdirSync(out, { recursive: true })
 const svg = (w, h, content) =>
-  Buffer.from(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-      w +
-      '" height="' +
-      h +
-      '">' +
-      content +
-      '</svg>',
-  )
-for (const name of ['galaxy', 'planet', 'ocean', 'phone']) {
+  Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${content}</svg>`)
+for (const name of ['galaxy', 'planet', 'ocean', 'phone', 'flight', 'city', 'connections']) {
   await sharp(root + name + '.png')
-    .resize(name === 'phone' ? 680 : 1760)
+    .resize(name === 'phone' ? 680 : 1600)
     .webp({ quality: 89, effort: 5, smartSubsample: true })
     .toFile(out + name + '.webp')
 }
 const shots = [
-  ['intro', 0.15, 4.76, 3.6, '47 repositories in one galaxy'],
-  ['growth', 0.63, 13.34, 6.6, 'Travel from 2019 to 2026'],
-  ['settlement', 0.42, 9.82, 6.5, 'Watch 138 commits build a city'],
-  ['moons', 0.23, 4.52, 3.1, 'Each release adds a moon'],
-  ['moons', 4.52, 7.99, 2.5, 'Rust lights the night side'],
-  ['moons', 7.99, 11.67, 2.7, 'TypeScript spins up storms'],
-  ['moons', 11.67, 15.48, 3.5, 'Save your year in code'],
+  ['launch', 3.8, 'Fly through GitHub Universe'],
+  ['growth', 4, 'Seven years. 47 repositories.'],
+  ['settlement', 3.6, 'Replay 138 commits on BureauProfiel'],
+  ['descent', 4.5, 'Land on the codebase'],
+  ['construction', 4.2, 'Watch files grow into buildings'],
+  ['links', 2.4, 'Follow contributors and forks'],
+  ['final', 3.5, 'Explore any public profile'],
 ]
-const duration = shots.reduce((n, s) => n + s[3], 0)
+const duration = shots.reduce((n, s) => n + s[1], 0)
 const poster = svg(
-  1760,
-  990,
+  1600,
+  900,
   `
   <defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#020718" stop-opacity="0"/><stop offset="1" stop-color="#020718"/></linearGradient></defs>
-  <rect x="0" y="630" width="1760" height="360" fill="url(#fade)"/>
-  <rect x="660" y="832" width="440" height="94" rx="47" fill="#85f3df"/>
-  <path d="M715 862L715 896L745 879Z" fill="#061622"/>
-  <text x="770" y="890" fill="#061622" font-size="32" font-weight="bold" font-family="Arial,sans-serif">Play trailer  /  0:${Math.round(duration)}</text>`,
+  <rect x="0" y="630" width="1600" height="270" fill="url(#fade)"/>
+  <rect x="542" y="753" width="516" height="102" rx="51" fill="#85f3df"/>
+  <path d="M602 785L602 823L634 804Z" fill="#061622"/>
+  <text x="664" y="817" fill="#061622" font-size="36" font-weight="bold" font-family="Arial,sans-serif">Watch trailer  /  0:${Math.round(duration)}</text>`,
 )
-await sharp(root + 'galaxy.png')
-  .resize(1760)
+await sharp(root + 'flight.png')
   .composite([{ input: poster }])
-  .webp({ quality: 90, effort: 5 })
+  .webp({ quality: 91, effort: 6 })
   .toFile(out + 'poster.webp')
 const ff = (args) =>
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
     stdio: 'inherit',
   })
 const pieces = []
-for (const [i, [name, start, finish, target, caption]] of shots.entries()) {
+for (const [i, [name, target, caption]] of shots.entries()) {
+  const take = takes[name]
+  // Include the approach to each action. Browser recording has a short
+  // buffered tail. Enter the descent directly in the cloud deck.
+  const lead = name === 'descent' ? 0.58 : -1.08
+  const start = Math.max(0, take.start + lead)
+  const length = Math.min(take.duration - start - 0.12, take.elapsed - Math.max(0, lead))
   const title = svg(
-    680,
+    638,
     80,
-    `<rect width="680" height="80" fill="#050916"/>
-   <text x="340" y="51" fill="#85f3df" font-size="29" font-family="Arial,sans-serif" font-weight="bold" text-anchor="middle">${caption}</text>`,
+    `<rect width="638" height="80" rx="20" y="-2" fill="#050916" />
+    <text x="319" y="49" fill="#85f3df" font-size="28" font-weight="bold" text-anchor="middle" font-family="Arial,sans-serif">${caption}</text>`,
   )
   await sharp(title)
     .png()
@@ -67,17 +66,19 @@ for (const [i, [name, start, finish, target, caption]] of shots.entries()) {
     '-ss',
     String(start),
     '-t',
-    String(finish - start),
+    String(length),
     '-threads',
     '4',
     '-i',
-    root + name + '.mp4',
+    root + name + '.webm',
     '-i',
     root + 'title.png',
     '-filter_complex',
     '[0:v]setpts=(PTS-STARTPTS)*' +
-      (target / (finish - start)).toFixed(7) +
-      ',fps=30,scale=1536:864:flags=lanczos:out_range=tv,setsar=1[shot];[shot][1:v]overlay=428:0:repeatlast=1,format=yuv420p',
+      (target / length).toFixed(7) +
+      ',fps=30,scale=1536:864:flags=lanczos:out_range=tv,setsar=1,tpad=stop_mode=clone:stop_duration=0.25[shot];[shot][1:v]overlay=449:0:repeatlast=1,format=yuv420p',
+    '-frames:v',
+    String(Math.round(target * 30)),
     '-an',
     '-map_metadata',
     '-1',
@@ -88,7 +89,11 @@ for (const [i, [name, start, finish, target, caption]] of shots.entries()) {
     '-threads',
     '4',
     '-crf',
-    '19',
+    '22',
+    '-maxrate',
+    '4200k',
+    '-bufsize',
+    '5000k',
     '-color_range',
     'tv',
     '-colorspace',
@@ -109,8 +114,20 @@ ff([
   '0',
   '-i',
   root + 'shots.txt',
-  '-c',
+  '-i',
+  'public/soundtrack.mp3',
+  '-map',
+  '0:v',
+  '-map',
+  '1:a',
+  '-c:v',
   'copy',
+  '-c:a',
+  'aac',
+  '-b:a',
+  '160k',
+  '-t',
+  String(duration),
   '-movflags',
   '+faststart',
   '-map_metadata',

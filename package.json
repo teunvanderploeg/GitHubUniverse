@@ -14,11 +14,14 @@
     "test": "tsx --test tests/*.test.ts",
     "e2e": "playwright test",
     "snapshot": "tsx scripts/snapshot.ts",
+    "cities": "tsx scripts/cities.ts",
+    "network": "tsx scripts/network.ts",
     "textures": "node scripts/textures.mjs",
     "bench": "node scripts/bench.mjs",
     "media": "node scripts/media.mjs",
     "format": "prettier --write src scripts tests '*.ts' index.html",
-    "blender": "node scripts/blender.mjs"
+    "blender": "node scripts/blender.mjs",
+    "capture": "node scripts/capture.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",
