@@ -1,0 +1,1 @@
+{"schema":1,"login":"teunvanderploeg","name":"PloegKit","asOf":1798241976304,"commits":[[1793008114000,"628215d7f2d70cc817ac739737692e9cee1c9a08"]],"files":[["Package.swift",277,[[0,9]]],["Sources/PloegKit/PloegComponents.swift",5121,[[0,150]]],["Sources/PloegKit/PloegTheme.swift",3003,[[0,68]]]],"issues":[],"gaps":[]}

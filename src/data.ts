@@ -1,5 +1,5 @@
 import { validLogin, type Profile, type Repo, type History, type Dependency } from './model'
-export type Page = { data: any; next: boolean }
+export type Page = { data: any; next: boolean; pollSeconds?: number }
 export type Get = (path: string) => Promise<Page>
 export class Quota extends Error {}
 export class Missing extends Error {}
@@ -11,6 +11,7 @@ export function publicGet(
   let blocked = 0
   return async (path) => {
     if (Date.now() < blocked) throw new Quota()
+    blocked = 0
     const res = await fetch('https://api.github.com/' + path, {
       credentials: 'omit',
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
@@ -23,7 +24,11 @@ export function publicGet(
     if (res.status === 404) throw new Missing()
     if (res.status === 409 && path.includes('/commits?')) return { data: [], next: false }
     if (!res.ok) throw blocked ? new Quota() : new Offline()
-    return { data: await res.json(), next: /rel="next"/.test(res.headers.get('link') ?? '') }
+    return {
+      data: await res.json(),
+      pollSeconds: Number(res.headers.get('x-poll-interval')) || undefined,
+      next: /rel="next"/.test(res.headers.get('link') ?? ''),
+    }
   }
 }
 export async function pages(get: Get, path: string, limit: number, partial = false) {
@@ -66,6 +71,7 @@ export async function catalog(login: string, get: Get, limit = 10): Promise<Prof
       size: r.size,
       stars: r.stargazers_count,
       fork: r.fork,
+      archived: r.archived === true,
       description: (r.description ?? '').slice(0, 240),
       branch: r.default_branch,
     })

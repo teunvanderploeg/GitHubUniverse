@@ -18,6 +18,7 @@ export type Repo = {
   size: number
   stars: number
   fork: boolean
+  archived?: boolean
   description: string
   branch: string
   history?: History
@@ -79,7 +80,8 @@ export function activity(r: Repo, at: number) {
   return {
     count,
     age: (at - last) / DAY,
-    dormant: at - last > 365 * DAY && (r.pushed <= at || !!count),
+    dormant:
+      (!!r.archived && at >= r.pushed) || (at - last > 365 * DAY && (r.pushed <= at || !!count)),
   }
 }
 export function histogram(

@@ -1,0 +1,485 @@
+.net {
+  --net-color: var(--aqua);
+  --gutter: clamp(16px, 3vw, 56px);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  color: var(--white);
+  background:
+    radial-gradient(ellipse at 42% 52%, #010b1a1f, #030812a8 80%),
+    url(/sky.webp) center / cover,
+    #030717;
+}
+.net-head {
+  min-height: 76px;
+  padding: 10px var(--gutter);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  background: #080e1d69;
+}
+.net-back,
+.net-scan {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 15px;
+  font-size: 14px;
+  font-weight: 550;
+  background: #0a1225bf;
+}
+.net-back {
+  justify-self: start;
+}
+.net-scan {
+  justify-self: end;
+  color: var(--aqua);
+}
+.net-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(315px, 26vw, 390px);
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--gutter);
+  padding: clamp(12px, 3vh, 36px) var(--gutter) 0;
+}
+.net-left {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.net-filters,
+.net-pages {
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+  color: #b7c7dd;
+  gap: 3px;
+  position: relative;
+  z-index: 1;
+}
+.net-filters {
+  padding: 4px;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  background: #070f20c4;
+}
+.net-filters button {
+  min-height: 35px;
+  padding-inline: clamp(8px, 1vw, 18px);
+  border-radius: 11px;
+}
+.net-filters button::before {
+  content: '';
+  border-radius: 50%;
+  width: 6px;
+  height: 6px;
+  background: var(--key);
+  box-shadow: 0 0 9px var(--key);
+}
+.net-filters button[aria-pressed='true'] {
+  color: var(--white);
+  background: #cedaff1b;
+}
+.net-pages {
+  min-height: 36px;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.net-pages button {
+  height: 36px;
+  width: 36px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #081125ca;
+}
+.net-chart {
+  position: relative;
+}
+.net-nodes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.net-center,
+.net-nodes button span {
+  position: absolute;
+  text-shadow:
+    0 1px 5px #010619,
+    0 0 10px #020514,
+    0 0 18px #020514;
+  font-family: var(--display);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 154px;
+}
+.net-center {
+  transform: translate(-50%, clamp(24px, 5vh, 58px));
+  color: #fff1d8;
+  font-size: clamp(14px, 1.15vw, 20px);
+  font-weight: 650;
+  pointer-events: none;
+  max-width: 210px;
+}
+.net-nodes button {
+  position: absolute;
+  width: 95px;
+  height: 62px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  border-radius: 16px;
+  font-size: 14px;
+  color: #d3ddf2;
+}
+.net-nodes button span {
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(50% + var(--star-gap));
+}
+.net-nodes button[aria-pressed='true'] span,
+.net-nodes button:hover span {
+  color: var(--star);
+  font-weight: 650;
+  text-shadow:
+    0 1px 4px #010616,
+    0 0 12px var(--star);
+}
+.net-info {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  min-height: 0;
+  padding: 20px;
+  gap: 16px;
+  background: linear-gradient(145deg, #17223aa8, #090f20ba 55%), #081025aa;
+  border: 1px solid #c8dbff30;
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px #ffffff08,
+    0 24px 70px #00061070;
+  backdrop-filter: blur(20px);
+}
+.net-find {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  background: #03091680;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+}
+.net-find:focus-within {
+  border-color: var(--aqua);
+}
+.net .net-find input[type='search'] {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 12px 10px 12px 0;
+  font-size: 14px;
+  outline: 0;
+  color: var(--white);
+}
+.net-find input::placeholder {
+  color: #b4c1d5;
+}
+.net-inspect {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  user-select: text;
+}
+.net-provenance {
+  margin: 4px 0 10px;
+  text-transform: uppercase;
+  color: var(--net-color);
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.13em;
+  font-weight: 700;
+}
+.net-info h3 {
+  font-size: clamp(25px, 2.1vw, 32px);
+  overflow-wrap: anywhere;
+}
+.net-info p {
+  margin: 8px 0 16px;
+}
+.net-evidence {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.net-evidence span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.net-evidence strong {
+  font-weight: 550;
+  color: var(--white);
+  font-size: 14px;
+}
+.net-evidence:hover strong {
+  color: var(--aqua);
+}
+.net-travel {
+  flex-shrink: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #051620;
+  border-radius: 13px;
+  background: var(--aqua);
+}
+button.net-travel:hover:not(:disabled) {
+  background: #bbfff0;
+  color: #061620;
+}
+.net-travel span,
+.net-return {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.net-return {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 30px;
+}
+.net-foot {
+  font-size: 13px;
+  color: #b6c4df;
+  text-align: center;
+  padding: 14px var(--gutter) max(18px, env(safe-area-inset-bottom));
+}
+.net-flying :is(.net-info, .net-filters, .net-nodes, .net-center, .net-pages) {
+  pointer-events: none;
+  transition: opacity 0.24s;
+  opacity: 0;
+}
+@media (max-width: 960px), (max-height: 630px) {
+  .net {
+    --gutter: 14px;
+  }
+  .net-main {
+    padding-top: 12px;
+  }
+  .net-head {
+    min-height: 58px;
+  }
+  .net-filters {
+    font-size: 12px;
+  }
+  .net-filters button {
+    gap: 6px;
+    min-height: 32px;
+    padding-inline: 8px;
+  }
+  .net-nodes button {
+    font-size: 12px;
+    width: 78px;
+    height: 48px;
+  }
+  .net-nodes button span {
+    max-width: 106px;
+  }
+  .net-info {
+    gap: 10px;
+    padding: 14px;
+  }
+  .net-foot {
+    font-size: 12px;
+    padding-block: 10px;
+  }
+  .net-evidence {
+    padding-block: 9px;
+  }
+}
+@media (max-width: 740px) {
+  .net {
+    --gutter: 12px;
+  }
+  .net-head {
+    padding-block: 8px;
+    min-height: 54px;
+  }
+  .net-head h2 {
+    font-size: 18px;
+  }
+  .net-back,
+  .net-scan {
+    font-size: 12px;
+    min-height: 36px;
+    padding: 0 9px;
+    gap: 5px;
+  }
+  .net-scan {
+    width: 38px;
+  }
+  .net-scan span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .net-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .net-info {
+    align-self: stretch;
+    border-radius: 18px;
+    gap: 8px;
+    padding: 12px;
+  }
+  .net-filters {
+    gap: 0;
+    font-size: clamp(10px, 2.9vw, 13px);
+  }
+  .net-filters button {
+    padding-inline: clamp(4px, 1.7vw, 10px);
+    gap: 5px;
+  }
+  .net-filters button::before {
+    width: 5px;
+    height: 5px;
+  }
+  .net-pages {
+    min-height: 32px;
+    font-size: 12px;
+  }
+  .net-pages button {
+    height: 32px;
+    width: 32px;
+  }
+  .net-center {
+    font-size: 13px;
+    transform: translate(-50%, 20px);
+    max-width: 125px;
+  }
+  .net-nodes button {
+    font-size: 11px;
+  }
+  .net-nodes button span {
+    max-width: 88px;
+  }
+  .net-info h3 {
+    font-size: 21px;
+  }
+  .net-provenance {
+    margin: 2px 0 4px;
+    font-size: 10px;
+  }
+  .net-info p {
+    font-size: 13px;
+    line-height: 1.35;
+    margin: 5px 0 9px;
+  }
+  .net .net-find input[type='search'] {
+    font-size: 16px;
+    padding-block: 7px;
+  }
+  .net-travel {
+    min-height: 40px;
+    font-size: 14px;
+  }
+  .net-return {
+    min-height: 26px;
+  }
+  .net-foot {
+    font-size: 11px;
+    padding-block: 8px max(8px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 600px) {
+  .net {
+    display: block;
+    overflow: auto;
+  }
+  .net-main {
+    min-height: 395px;
+  }
+  .net-chart {
+    min-height: 220px;
+  }
+  .net-info {
+    max-height: 360px;
+  }
+}
+@media (max-width: 360px) {
+  .net-back span {
+    display: none;
+  }
+  .net-back {
+    width: 38px;
+  }
+  .net-center {
+    font-size: 11px;
+    max-width: 105px;
+    transform: translate(-50%, 14px);
+  }
+  .net-nodes button span {
+    max-width: 80px;
+  }
+}
+@media (min-width: 741px) and (max-height: 500px) {
+  .net {
+    display: grid;
+    --gutter: 10px;
+  }
+  .net-head {
+    min-height: 44px;
+    padding-block: 4px;
+  }
+  .net-head h2 {
+    font-size: 19px;
+  }
+  .net-back,
+  .net-scan {
+    min-height: 34px;
+  }
+  .net-main {
+    min-height: 280px;
+    padding-top: 5px;
+  }
+  .net-chart {
+    min-height: 180px;
+  }
+  .net-info {
+    max-height: 100%;
+    padding: 10px;
+    gap: 6px;
+  }
+  .net-info h3 {
+    font-size: 20px;
+  }
+  .net-travel {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .net-foot {
+    padding-block: 4px;
+  }
+  .net .net-find input[type='search'] {
+    padding-block: 7px;
+  }
+}
