@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 const blender =
   process.env.BLENDER ??
   (process.platform === 'darwin' ? '/Applications/Blender.app/Contents/MacOS/Blender' : 'blender')
-for (const scene of ['gas', 'ice', 'ocean', 'rock', 'kit']) {
+for (const scene of ['gas', 'ice', 'ocean', 'rock', 'kit', 'city']) {
   console.log('Baking ' + scene)
   execFileSync(
     blender,
