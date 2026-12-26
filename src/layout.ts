@@ -41,3 +41,25 @@ export function position(r: Repo, index: number, mobile = false): Position {
     r: size * factor * (mobile ? 0.5 : 1),
   }
 }
+
+// Reverse the history once, filling the exact seat each disappearing project leaves.
+// Each arrival then displaces at most one existing world, even when scrubbing backwards.
+export function orbitSchedule(sorted: Repo[]) {
+  const seats = new Map(sorted.map((r, i) => [r, i]))
+  const occupant = [...sorted]
+  const moves = new Map(sorted.map((r, i) => [r, [{ until: Infinity, index: i }]]))
+  const newest = [...sorted].sort((a, b) => b.created - a.created)
+  const outer = new Set(sorted.slice(inner.length))
+  for (const r of newest) {
+    const seat = seats.get(r)!
+    outer.delete(r)
+    seats.delete(r)
+    if (seat >= Math.min(inner.length, seats.size)) continue
+    const replacement = outer.values().next().value ?? occupant[seats.size]
+    outer.delete(replacement)
+    occupant[seat] = replacement
+    seats.set(replacement, seat)
+    moves.get(replacement)!.push({ until: r.created, index: seat })
+  }
+  return (r: Repo, at: number) => moves.get(r)!.findLast((move) => at < move.until)!.index
+}

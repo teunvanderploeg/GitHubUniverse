@@ -14,7 +14,7 @@ import {
 } from '../src/model'
 import { demo } from '../src/demo'
 import { readFileSync } from 'node:fs'
-import { position } from '../src/layout'
+import { position, orbitSchedule } from '../src/layout'
 
 test('snapshot fields contain only public projected metadata', () => {
   const raw = readFileSync('public/data/teunvanderploeg.json', 'utf8')
@@ -76,5 +76,22 @@ test('a thousand repositories have stable positions and only shared package rout
   for (const [i, r] of sorted.entries()) {
     assert.deepEqual(position(r, i), position(r, i))
     assert.ok(Number.isFinite(position(r, i, true).y))
+  }
+})
+
+test('orbit schedule fills every available inner seat without collisions at every birth', () => {
+  const sorted = order(demo(80).repos)
+  sorted.forEach((r, i) => (r.created += i))
+  const seat = orbitSchedule(sorted)
+  let before = new Map()
+  for (const { created } of [...sorted].sort((a, b) => a.created - b.created)) {
+    const current = sorted.filter((r) => r.created <= created)
+    const slots = new Set(current.map((r) => seat(r, created)))
+    assert.equal(slots.size, current.length)
+    for (let i = 0; i < Math.min(12, current.length); i++) assert.ok(slots.has(i))
+    assert.ok(
+      current.filter((r) => before.has(r) && before.get(r) !== seat(r, created)).length <= 1,
+    )
+    before = new Map(current.map((r) => [r, seat(r, created)]))
   }
 })

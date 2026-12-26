@@ -17,7 +17,8 @@
     "textures": "node scripts/textures.mjs",
     "bench": "node scripts/bench.mjs",
     "media": "node scripts/media.mjs",
-    "format": "prettier --write src scripts tests '*.ts' index.html"
+    "format": "prettier --write src scripts tests '*.ts' index.html",
+    "blender": "node scripts/blender.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",
