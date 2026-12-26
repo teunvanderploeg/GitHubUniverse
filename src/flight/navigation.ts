@@ -61,6 +61,15 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const halfTurn = Math.PI * 0.499
 export const orbitRadius = (body: Body) => body.radius * 2.55 + 1
 
+// Mouse flight is a spring-centred stick. A neutral zone lets you fly straight
+// without finding an exact pixel. Keep diagonal turns within the same envelope.
+export function stick(x: number, y: number) {
+  const d = Math.hypot(x, y)
+  if (d <= 0.105) return { yaw: 0, pitch: 0 }
+  const magnitude = Math.pow(Math.min(1, (d - 0.105) / 0.895), 1.4)
+  return { yaw: (x * magnitude) / d, pitch: (y * magnitude) / d }
+}
+
 export class Pilot {
   readonly position = new Vector3()
   readonly forward = new Vector3(0, 0, -1)
@@ -77,6 +86,9 @@ export class Pilot {
   private duration = 0
   private dive = 0
   private arrived = false
+  private yawRate = 0
+  private pitchRate = 0
+  private heading?: { yaw: number; pitch: number }
   yaw = 0
   pitch = 0
   bank = 0
@@ -123,6 +135,13 @@ export class Pilot {
     this.auto = this.requested = this.jumping = false
     this.warp = this.approach = this.dive = 0
     this.bypass = undefined
+    this.heading = undefined
+  }
+  flyTo(world: World) {
+    if (this.transit) return
+    this.cancel()
+    this.target = world
+    this.auto = true
   }
   select(world: World) {
     this.cancel()
@@ -166,7 +185,7 @@ export class Pilot {
     this.position.copy(center).addScaledVector(dir, orbitRadius(this.target))
     this.face(dir.negate(), Infinity)
     this.speed = 0
-    this.bank = 0
+    this.yawRate = this.pitchRate = this.bank = 0
     this.updateDirection()
   }
   private face(direction: Vector3, rate: number) {
@@ -187,10 +206,7 @@ export class Pilot {
   steer(x: number, y: number) {
     if (this.transit) return
     this.cancel()
-    this.yaw += x
-    this.pitch += y
-    this.updateDirection()
-    if (this.motion) this.bank = clamp(this.bank - x * 0.9, -0.6, 0.6)
+    this.heading = { yaw: this.yaw + x, pitch: clamp(this.pitch + y, -halfTurn, halfTurn) }
   }
   // When leaving the surface, a chase camera can hit terrain behind the ship.
   // Pull the camera forward to the nearest safe position along its sightline.
@@ -258,7 +274,10 @@ export class Pilot {
     dt = clamp(dt, 0, 0.06)
     if (input.brake) {
       this.cancel()
+      this.pitchRate = this.yawRate = 0
       this.speed = 0
+      this.bank = damp(this.bank, 0, 9, dt)
+      return false
     }
     if (this.jumping) {
       const before = this.elapsed / this.duration
@@ -291,12 +310,15 @@ export class Pilot {
     let turn = input.yaw
     if (this.auto) {
       const goal = this.route()
-      turn = clamp(this.face(goal, 2.52 * dt) * 1.7, -1, 1)
+      const angle = Math.acos(clamp(this.forward.dot(goal), -1, 1))
+      const rate = Math.min(2.28 * dt, angle * (1 - Math.exp(-7 * dt)))
+      this.yawRate = this.pitchRate = 0
+      turn = clamp(this.face(goal, rate) * 2, -1, 1)
       this.updateDirection()
       const gap = this.distance - orbitRadius(this.target)
       const alignment = this.forward.dot(goal)
       const demand = clamp(gap * 1.7, 0, Math.min(198, Math.max(60, this.distance * 0.42)))
-      this.speed = damp(this.speed, alignment > 0.958 ? demand : 0, 6, dt)
+      this.speed = damp(this.speed, demand * MathUtils.smoothstep(alignment, 0.78, 0.994), 5.5, dt)
       if (gap <= 0.58 && alignment > 0.999) {
         this.speed = 0
         this.auto = false
@@ -306,8 +328,21 @@ export class Pilot {
         }
       }
     } else {
-      this.yaw += input.yaw * 1.32 * dt
-      this.pitch += input.pitch * 1.03 * dt
+      if (this.heading) {
+        const dx = wrap(this.heading.yaw - this.yaw),
+          dy = this.heading.pitch - this.pitch
+        this.yawRate = this.pitchRate = 0
+        turn = clamp(dx * 2.7, -1, 1)
+        this.yaw += dx * (1 - Math.exp(-7.8 * dt))
+        this.pitch += dy * (1 - Math.exp(-7.8 * dt))
+        if (Math.hypot(dx, dy) < 0.001) this.heading = undefined
+      } else {
+        this.yawRate = damp(this.yawRate, input.yaw * 1.67, input.yaw ? 9 : 14, dt)
+        this.pitchRate = damp(this.pitchRate, input.pitch * 1.24, input.pitch ? 9 : 14, dt)
+        this.yaw += this.yawRate * dt
+        this.pitch += this.pitchRate * dt
+        turn = this.yawRate / 1.67
+      }
       this.updateDirection()
       const thrust = input.thrust > 0 ? (input.boost ? 105 : 35) : input.thrust * 17
       this.speed = damp(this.speed, thrust, input.thrust ? 2.45 : 3.1, dt)

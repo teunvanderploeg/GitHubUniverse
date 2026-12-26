@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { demo } from '../src/demo'
-import { Pilot, orbitRadius, sun, system, type Command } from '../src/flight/navigation'
+import { Pilot, stick, orbitRadius, sun, system, type Command } from '../src/flight/navigation'
 import { design } from '../src/flight/ship'
 
 const idle: Command = { yaw: 0, pitch: 0, thrust: 0, brake: false, boost: false }
@@ -116,4 +116,36 @@ test('a distant landing with reduced motion emits no warp, banking or descent an
     assert.equal(pilot.bank, 0)
   }
   assert.ok(landed)
+})
+
+test('point steering has a neutral center, progressive response and a bounded diagonal', () => {
+  assert.deepEqual(stick(0.055, 0.055), { yaw: 0, pitch: 0 })
+  assert.ok(stick(0.3, 0).yaw > 0 && stick(0.3, 0).yaw < stick(0.6, 0).yaw / 2)
+  const corner = stick(-3, 4)
+  assert.equal(corner.yaw, -0.6)
+  assert.equal(corner.pitch, 0.8)
+  const pilot = new Pilot(worlds, true)
+  pilot.steer(0.72, -0.3)
+  assert.equal(pilot.yaw, 0)
+  simulate(pilot, 0.1)
+  assert.ok(pilot.yaw > 0 && pilot.yaw < 0.72)
+  simulate(pilot, 1)
+  assert.ok(Math.abs(pilot.yaw - 0.72) < 0.002 && Math.abs(pilot.pitch + 0.3) < 0.002)
+  simulate(pilot, 0.5, { thrust: 1, yaw: 1 })
+  simulate(pilot, 0.1, { brake: true, thrust: 1 })
+  assert.equal(pilot.speed, 0)
+})
+test('one action steers, avoids other bodies and stops at the requested planet', () => {
+  for (const origin of worlds.slice(0, 6)) {
+    for (const to of worlds.slice(0, 12)) {
+      if (to === origin) continue
+      const pilot = new Pilot(worlds, true, origin.repo)
+      pilot.flyTo(to)
+      assert.equal(pilot.mode, 'Autopilot')
+      simulate(pilot, 18)
+      assert.equal(pilot.mode, 'In orbit', origin.repo.name + ' to ' + to.repo.name)
+      assert.equal(pilot.speed, 0)
+      assert.equal(pilot.target, to)
+    }
+  }
 })

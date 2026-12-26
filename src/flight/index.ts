@@ -3,7 +3,6 @@ import * as T from 'three'
 import {
   ArrowLeft,
   ChevronDown,
-  CircleGauge,
   createElement,
   Crosshair,
   Eye,
@@ -18,7 +17,7 @@ import {
 } from 'lucide'
 import type { Profile, Repo } from '../model'
 import { biome } from '../palette'
-import { Pilot, detailRange, system, type World } from './navigation'
+import { Pilot, detailRange, stick, system, type World } from './navigation'
 import { chart } from './chart'
 import { design } from './ship'
 import { Space } from './space'
@@ -43,7 +42,8 @@ type View = {
 const { clamp } = T.MathUtils
 const icon = (node: typeof Rocket) => createElement(node, { 'aria-hidden': 'true' }).outerHTML
 const markup = `
-  <canvas class="f-space" aria-label="Flight view. Drag to steer, or use the arrow keys."></canvas>
+  <canvas class="f-space" aria-label="Flight view. Click a planet to fly to it or hold W and move the pointer to steer."></canvas>
+  <div class="f-helm" hidden><i></i></div>
   <div class="f-tags"></div>
   <div class="f-spark"></div>
   <div class="f-top">
@@ -58,7 +58,7 @@ const markup = `
       <button data-fly="help" aria-label="Flight controls">${icon(Keyboard)}<span>Controls</span></button>
     </div>
   </div>
-  <div class="f-status"><span class="f-id"></span><span class="f-mode" role="status"></span></div>
+
   <svg class="f-sight" viewBox="0 0 94 44" aria-hidden="true">
     <path d="M1 22H24l6 7h8M93 22H70l-6 7h-8M47 4V14" fill="none" stroke="currentColor" stroke-width="1.5"/>
     <circle cx="47" cy="22" r="2" fill="currentColor"/>
@@ -72,7 +72,7 @@ const markup = `
   <div class="f-arrow" aria-hidden="true">${icon(Navigation)}</div>
   <div class="f-base">
     <div class="f-gauge">
-      <div class="f-caption">${icon(CircleGauge)}<span class="f-throttle">Velocity</span></div>
+      <div class="f-status"><span class="f-id"></span><span class="f-mode" role="status"></span></div>
       <div class="f-amount"><strong class="f-speed">0</strong><small>km/s</small></div>
       <div class="f-meter"><div></div></div>
     </div>
@@ -82,7 +82,7 @@ const markup = `
         <button data-fly="jump" title="Hyperspace jump">${icon(Zap)}<span>Jump</span></button>
         <button data-fly="land">${icon(PlaneLanding)}<span>Land</span></button>
       </div>
-      <div class="f-keys"><b>W S</b> Thrust <b>A D</b> Turn <b>↑ ↓</b> Pitch <b>Shift</b> Boost <b>Space</b> Brake</div>
+      <div class="f-keys"></div>
     </div>
     <div class="f-destination">
       <div class="f-caption f-target"></div>
@@ -92,16 +92,16 @@ const markup = `
   </div>
   <div class="f-touch">
     <button data-fly="reverse">Reverse</button>
-    <span>Drag to steer</span>
+    <span>Tap a planet to fly</span>
     <button data-fly="forward">${icon(Rocket)}Thrust</button>
   </div>
   <dialog class="f-help" aria-label="Flight controls">
     <div class="f-help-top"><h2>Flight controls</h2><button data-fly="close" aria-label="Close controls">${icon(X)}</button></div>
-    <p>Pick a planet in the sky or the destination menu. Land guides you to the surface from any distance. Hold Thrust to boost on touchscreens. Distances use a fictional scale.</p>
+    <p>Pick a planet or its name to fly into orbit. Tap open space to turn. Hold W and move the pointer to steer, or hold on the sky to fly. Return to the center to level out.</p>
     <dl>
       <dt>Thrust and reverse</dt><dd>W / S</dd>
       <dt>Turn left or right</dt><dd>A / D</dd>
-      <dt>Steer</dt><dd>Drag or arrows</dd>
+      <dt>Pitch up or down</dt><dd>↑ / ↓</dd>
       <dt>Boost</dt><dd>Shift + W</dd>
       <dt>Brake and cancel</dt><dd>Space</dd>
       <dt>Autopilot</dt><dd>P</dd>
@@ -110,7 +110,7 @@ const markup = `
       <dt>Switch camera</dt><dd>C</dd>
       <dt>Exit flight</dt><dd>Esc</dd>
     </dl>
-    <button data-fly="resume">Resume flight</button>
+    <p>On touchscreens, hold Thrust to boost. Distances use a fictional scale.</p><button data-fly="resume">Resume flight</button>
   </dialog>
 `
 
@@ -191,7 +191,7 @@ export async function fly(options: Options): Promise<void> {
     }
   }
   function select(world: World) {
-    pilot.select(world)
+    pilot.flyTo(world)
     updateTarget()
   }
   function updateTarget() {
@@ -225,7 +225,7 @@ export async function fly(options: Options): Promise<void> {
   button('inspect').onclick = () => end(() => options.onVisit(pilot.target.repo))
   button('exit').onclick = () => end(options.onExit)
   button('help').onclick = () => {
-    keys.clear()
+    releaseControls()
     help.showModal()
   }
   button('close').onclick = button('resume').onclick = () => help.close()
@@ -287,48 +287,39 @@ export async function fly(options: Options): Promise<void> {
         if (!e.repeat && !button(action[e.code]).disabled) button(action[e.code]).click()
       } else if (valid.has(e.code)) {
         e.preventDefault()
+        if (!e.repeat && !contact && (e.code === 'KeyW' || e.code === 'KeyS')) pointer = undefined
         keys.add(e.code)
       }
     },
     { signal },
   )
   window.addEventListener('keyup', (e) => keys.delete(e.code), { signal })
-  window.addEventListener(
-    'blur',
-    () => {
-      keys.clear()
-      thrustStarted = 0
-    },
-    { signal },
-  )
-  let drag: { id: number; x: number; y: number; travel: number } | undefined
-  canvas.onpointerdown = (e) => {
-    canvas.setPointerCapture(e.pointerId)
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, travel: 0 }
+  const helm = find('.f-helm')
+  let contact:
+    { id: number; start: number; x: number; y: number; touch: boolean; held: boolean } | undefined
+  let pointer: { x: number; y: number } | undefined
+  function releaseControls() {
+    keys.clear()
+    thrustStarted = 0
+    contact = pointer = undefined
+    helm.hidden = true
   }
-  canvas.onpointermove = (e) => {
-    if (!drag || e.pointerId !== drag.id) return
-    drag.travel += Math.hypot(e.clientX - drag.x, e.clientY - drag.y)
-    if (drag.travel > 4) pilot.steer((e.clientX - drag.x) * 0.0046, (drag.y - e.clientY) * 0.0046)
-    drag.x = e.clientX
-    drag.y = e.clientY
-  }
-  canvas.onpointerup = (e) => {
-    if (!drag || drag.id !== e.pointerId || drag.travel > 4 || pilot.transit) return
-    const ray = new T.Raycaster()
-    const rect = canvas.getBoundingClientRect()
-    ray.setFromCamera(
-      new T.Vector2(
-        (2 * (e.clientX - rect.left)) / rect.width - 1,
-        1 - (2 * (e.clientY - rect.top)) / rect.height,
-      ),
-      camera,
-    )
+  window.addEventListener('blur', releaseControls, { signal })
+  document.addEventListener('visibilitychange', releaseControls, { signal })
+  const ray = new T.Raycaster()
+  const sphere = new T.Sphere()
+  const aim = new T.Vector2()
+  function pick(x: number, y: number) {
+    aim.set((2 * x) / w - 1, 1 - (2 * y) / h)
+    ray.setFromCamera(aim, camera)
     let nearest = Infinity
     let destination: World | undefined
-    const sphere = new T.Sphere()
     for (const world of worlds) {
-      if (world !== pilot.target && world.center.distanceTo(camera.position) > detailRange) continue
+      if (
+        world !== pilot.target &&
+        world.center.distanceToSquared(camera.position) > detailRange ** 2
+      )
+        continue
       sphere.set(world.center, world.radius)
       if (!ray.ray.intersectSphere(sphere, point)) continue
       const d = camera.position.distanceToSquared(point)
@@ -337,23 +328,64 @@ export async function fly(options: Options): Promise<void> {
         destination = world
       }
     }
-    if (destination) select(destination)
+    return destination
   }
-  canvas.onpointercancel = canvas.onlostpointercapture = () => {
-    drag = undefined
+  function bindSky() {
+    canvas.onpointerdown = (e) => {
+      if (contact || e.button !== 0 || pilot.transit) return
+      canvas.setPointerCapture(e.pointerId)
+      pointer = { x: e.clientX, y: e.clientY }
+      contact = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        touch: e.pointerType === 'touch',
+        start: performance.now(),
+        held: false,
+      }
+    }
+    // Keep the stick engaged across floating labels and the flight instruments.
+    screen.onpointermove = (e) => {
+      if (contact && contact.id !== e.pointerId) return
+      if (!contact && e.pointerType === 'touch') return
+      pointer = { x: e.clientX, y: e.clientY }
+      if (contact && Math.hypot(e.clientX - contact.x, e.clientY - contact.y) > 8)
+        contact.held = true
+      if (!contact && e.target === canvas && !pilot.transit)
+        canvas.style.cursor = pick(e.clientX, e.clientY) ? 'pointer' : 'crosshair'
+    }
+    canvas.onpointerup = (e) => {
+      if (contact?.id !== e.pointerId) return
+      const tap = !contact.held
+      contact = pointer = undefined
+      if (!tap || pilot.transit) return
+      const target = pick(e.clientX, e.clientY)
+      if (target) select(target)
+      else {
+        const dir = ray.ray.direction
+        pilot.steer(
+          Math.atan2(dir.x, -dir.z) - pilot.yaw,
+          Math.asin(clamp(dir.y, -1, 1)) - pilot.pitch,
+        )
+      }
+    }
+    screen.onpointerleave = () => {
+      if (!contact) pointer = undefined
+    }
+    canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+      if (contact?.id === e.pointerId) contact = pointer = undefined
+    }
   }
+  bindSky()
   if (!flat) {
     canvas.addEventListener(
       'webglcontextlost',
       () => {
-        drag = undefined
+        releaseControls()
         const copy = canvas.cloneNode() as HTMLCanvasElement
-        copy.onpointerdown = canvas.onpointerdown
-        copy.onpointerup = canvas.onpointerup
-        copy.onpointermove = canvas.onpointermove
-        copy.onpointercancel = copy.onlostpointercapture = canvas.onpointercancel
         canvas.replaceWith(copy)
         canvas = copy
+        bindSky()
         flat = true
         view.dispose()
         view = chart(canvas, camera, pilot, profile.login)
@@ -472,7 +504,7 @@ export async function fly(options: Options): Promise<void> {
   }
   const held = (...codes: string[]) => Number(codes.some((key) => keys.has(key)))
   function updateHud() {
-    speed.textContent = Math.round(Math.abs(pilot.speed)).toString()
+    speed.textContent = Math.round(pilot.speed).toString()
     range.textContent =
       pilot.altitude < 100
         ? pilot.altitude.toFixed(1)
@@ -490,22 +522,51 @@ export async function fly(options: Options): Promise<void> {
         : pilot.nearby
           ? 'Land now'
           : 'Land'
-      button('jump').disabled = button('pilot').disabled = pilot.transit
+      picker.disabled = button('jump').disabled = button('pilot').disabled = pilot.transit
+      find('.f-keys').innerHTML = pilot.auto
+        ? '<kbd>Space</kbd> to brake or steer to take over'
+        : pilot.nearby
+          ? 'Choose Land to explore the surface'
+          : 'Click a planet to fly there or hold <kbd>W</kbd> and point to steer'
+      find('.f-touch span').textContent = pilot.auto
+        ? 'Tap to change course'
+        : pilot.nearby
+          ? 'Ready to land'
+          : 'Tap a planet to fly'
     }
     labels()
   }
+  let chaseYaw = pilot.yaw,
+    chasePitch = pilot.pitch
   function render(now: number) {
     if (signal.aborted || done) return
     frame = requestAnimationFrame(render)
     const dt = last ? clamp((now - last) / 1000, 0, 0.4) : 1 / 60
     last = now
     if (help.open || document.hidden) return
+    if (contact && now - contact.start > 230) contact.held = true
+    const thrust = held('KeyW') - held('KeyS') || Number(!!contact?.held)
+    const brake = !!held('Space')
+    const steering = pointer && thrust && !pilot.transit && !brake
+    const originX = contact?.touch ? contact.x : w / 2,
+      originY = contact?.touch ? contact.y : h / 2
+    const radius = contact?.touch ? 73 : Math.min(w, h) * 0.42
+    const dx = steering ? pointer!.x - originX : 0,
+      dy = steering ? pointer!.y - originY : 0
+    const deflection = stick(dx / radius, -dy / radius)
     const command = {
-      yaw: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'),
-      pitch: held('ArrowUp') - held('ArrowDown'),
-      thrust: held('KeyW') - held('KeyS'),
+      yaw: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft') || deflection.yaw,
+      pitch: held('ArrowUp') - held('ArrowDown') || deflection.pitch,
+      thrust,
       boost: !!held('ShiftLeft', 'ShiftRight') || (thrustStarted > 0 && now - thrustStarted > 820),
-      brake: !!held('Space'),
+      brake,
+    }
+    helm.hidden = !steering || Math.hypot(dx, dy) < radius * 0.105
+    if (!helm.hidden) {
+      helm.style.left = originX + 'px'
+      helm.style.top = originY + 'px'
+      helm.style.width = Math.hypot(dx, dy) + 'px'
+      helm.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)'
     }
     // Break long frames into collision-safe steps without stretching transit times.
     for (let remaining = dt; remaining > 0; remaining -= 1 / 30) {
@@ -516,9 +577,15 @@ export async function fly(options: Options): Promise<void> {
     }
     const distance =
       (cockpit ? 0.02 : Math.max(6.7, Math.min(11.6, (4.7 * h) / w))) * (1 - pilot.approach)
+    // The hull leads a short, damped camera arm. Keep the cockpit rigid and
+    // snap under the warp flash so it never sweeps through an entire turn.
+    const follow = cockpit || !motion || pilot.transit ? 1 : 1 - Math.exp(-12 * dt)
+    const delta = pilot.yaw - chaseYaw
+    chaseYaw += Math.atan2(Math.sin(delta), Math.cos(delta)) * follow
+    chasePitch += (pilot.pitch - chasePitch) * follow
     camera.rotation.set(
-      pilot.pitch + (cockpit ? 0 : 0.033) * (1 - pilot.approach),
-      -pilot.yaw,
+      chasePitch + (cockpit ? 0 : 0.033) * (1 - pilot.approach),
+      -chaseYaw,
       pilot.bank * (cockpit ? 0.38 : 0.23),
       'YXZ',
     )
