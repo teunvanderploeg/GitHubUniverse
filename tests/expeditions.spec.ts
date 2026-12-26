@@ -1,7 +1,14 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+
+// The HTML shell loads before the asynchronous public snapshot. A keyboard
+// shortcut is a one-shot event, so wait for the data-bound UI first.
+async function openGalaxy(page: Page) {
+  await page.goto('/?flat=1')
+  await expect(page.locator('#username')).toHaveText('@teunvanderploeg')
+}
 
 test('tour pause, sound, scrubbing, planet handoff and profiler', async ({ page }) => {
-  await page.goto('/?flat=1')
+  await openGalaxy(page)
   await page.keyboard.press('p')
   await expect(page.locator('#profiler')).toContainText('FPS')
   await page.keyboard.press('p')
@@ -64,7 +71,7 @@ test('the starter chart follows a public organization and cleans up on travel', 
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('https://api.github.com/**', (r) => r.fulfill({ json: [] }))
-  await page.goto('/?flat=1')
+  await openGalaxy(page)
   await page.locator('#network').click()
   await expect(page.locator('[data-net-status]')).toContainText('10 fork links')
   await page.locator('[data-net-filter=Organizations]').click()
@@ -105,7 +112,7 @@ test('live activity starts on demand, baselines, updates and stops', async ({ pa
     })
   })
   await page.route('https://raw.githubusercontent.com/**', (r) => r.fulfill({ status: 404 }))
-  await page.goto('/?flat=1')
+  await openGalaxy(page)
   await page.locator('#live').click()
   expect(polls).toBe(0)
   await page.locator('#toggle-live').click()
@@ -134,7 +141,7 @@ test('instant landing link and demo never send GitHub requests', async ({ page }
   expect(external).toEqual([])
 })
 test('the field guide explains the active renderer and current profile', async ({ page }) => {
-  await page.goto('/?flat=1')
+  await openGalaxy(page)
   await page.locator('#guide').click()
   await page.locator('.engine summary').click()
   await expect(page.locator('#engine-description')).toContainText('47 of 47')
@@ -146,6 +153,7 @@ test('the field guide explains the active renderer and current profile', async (
 
 test('portrait recap cancellation restores the selected repository and time', async ({ page }) => {
   await page.goto('/?flat=1&repo=BureauProfiel')
+  await expect(page.locator('#detail h2')).toHaveText('BureauProfiel')
   await page.locator('#seek').fill('6100')
   const before = await page.locator('#date').innerText()
   await page.locator('#recap').click()
