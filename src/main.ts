@@ -1,0 +1,658 @@
+import './style.css'
+import { Stage } from './stage'
+import {
+  HOME,
+  DAY,
+  replayClock,
+  activity,
+  countAt,
+  histogram,
+  month,
+  startOf,
+  validLogin,
+  year,
+  type Profile,
+  type Repo,
+} from './model'
+import { catalog, history as fetchHistory, Missing, publicGet, Quota } from './data'
+import { read, save } from './cache'
+import { biome } from './palette'
+import { demo } from './demo'
+import { $, details, dialog, esc, guide, icon, modal, notify, number } from './ui'
+import { record, videoType } from './recap'
+
+const params = new URLSearchParams(location.search)
+const seek = $<HTMLInputElement>('seek')
+let p: Profile,
+  repo: Repo | undefined,
+  at = 0,
+  from = 0,
+  end = 0,
+  playing = false,
+  speed = 1,
+  busy = false
+let flat = params.has('flat'),
+  loading = false,
+  remaining = 60,
+  reset = 0,
+  stale = false
+let controller = new AbortController()
+let loadingController: AbortController | undefined
+let waiting = new Set<Repo>()
+let queue = Promise.resolve()
+let previousURL = ''
+let clock: ReturnType<typeof replayClock> | undefined,
+  progress = 0
+const stage = new Stage(visit, () => {
+  flat = true
+  summary()
+  notify('2D map active. Select a world to inspect its history.')
+})
+function quota(left: number, time: number) {
+  remaining = left
+  reset = time
+  summary()
+}
+function budget() {
+  if (reset && Date.now() > reset) {
+    remaining = 60
+    reset = 0
+  }
+  return remaining
+}
+function limitMessage() {
+  return (
+    'GitHub request limit reached. Try again ' +
+    (reset
+      ? 'after ' + new Date(reset).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : 'later') +
+    '.'
+  )
+}
+function url() {
+  const target = new URL(location.href)
+  target.search = ''
+  target.hash = ''
+  if (p.mode === 'demo') target.searchParams.set('demo', '1')
+  else if (p.login.toLowerCase() !== HOME || p.mode === 'live')
+    target.searchParams.set('user', p.login)
+  if (repo) target.searchParams.set('repo', repo.name)
+  if (at < p.asOf) target.searchParams.set('at', String(Math.round(at)))
+  if (params.has('flat')) target.searchParams.set('flat', '1')
+  return target.href
+}
+function sync() {
+  const next = url()
+  if (next !== previousURL) {
+    history.replaceState(null, '', next)
+    previousURL = next
+  }
+}
+function setPlaying(enabled: boolean) {
+  playing = enabled
+  clock = enabled && repo ? replayClock(repo, at, end) : undefined
+  progress = 0
+  $('play').innerHTML = icon(playing ? 'Pause' : 'Play')
+  $('play').setAttribute('aria-label', playing ? 'Pause history' : 'Play history')
+  if (!playing && p) sync()
+}
+function summary() {
+  if (!p) return
+  const visible = p.repos.filter((r) => r.created <= at)
+  $('repo-count').textContent =
+    number(visible.length) + (visible.length === 1 ? ' repository' : ' repositories')
+  const known = visible.filter((r) => r.history)
+  const count = visible.reduce((n, r) => n + countAt(r, at), 0)
+  $('commits').textContent = known.length
+    ? number(count) +
+      (known.length < visible.length ? ' loaded' : '') +
+      (count === 1 ? ' commit' : ' commits')
+    : ''
+  const source =
+    p.mode === 'demo'
+      ? 'Offline demo'
+      : p.mode === 'snapshot'
+        ? 'Snapshot'
+        : stale
+          ? 'Cached'
+          : budget() === 0
+            ? 'Rate limited'
+            : 'GitHub'
+  $('source').textContent = [
+    source,
+    month(p.asOf, true),
+    p.more ? 'Partial profile' : '',
+    waiting.size ? 'Loading history…' : '',
+    flat ? '2D map' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+function range() {
+  from = repo?.created ?? startOf(p)
+  end = Math.max(from, p.asOf)
+  const bins = histogram(p, innerWidth < 740 ? 50 : 125, repo, from, end)
+  const max = Math.log1p(Math.max(1, ...bins))
+  $('bars').innerHTML = bins
+    .map((n) => '<span style="height:' + (2 + (Math.log1p(n) * 20) / max) + 'px"></span>')
+    .join('')
+  const years = year(end) - year(from)
+  const labels = Array.from({ length: Math.min(years + 1, innerWidth < 740 ? 3 : 8) }, (_, i) =>
+    String(
+      year(from) + Math.round((years * i) / Math.max(1, Math.min(years, innerWidth < 740 ? 2 : 7))),
+    ),
+  )
+  if (!years) labels.splice(0, 1, month(from, true), month(end, true))
+  $('years').innerHTML = labels.map((y) => '<span>' + y + '</span>').join('')
+}
+let detailKey = ''
+function panel(force = false) {
+  if (!repo) return
+  const h = repo.history
+  const key = [
+    countAt(repo, at),
+    activity(repo, at).dormant,
+    h?.releases.filter((x) => x.at <= at).length,
+    h?.pulls.reduce((n, x) => n + Number(x.at <= at) + Number(x.closed > 0 && x.closed <= at), 0),
+    waiting.has(repo),
+  ].join('/')
+  if (!force && key === detailKey) return
+  detailKey = key
+  const el = $('detail')
+  const expanded = Array.from(el.querySelectorAll('details')).map((x) => x.open)
+  const top = el.scrollTop
+  el.innerHTML = details(p, repo, at, waiting.has(repo))
+  el.querySelectorAll('details').forEach((x, i) => (x.open = !!expanded[i]))
+  el.scrollTop = top
+  if ($('retry')) $('retry').onclick = () => repo && enrich(repo, true)
+  if ($('replay'))
+    $('replay').onclick = () => {
+      time(from)
+      setPlaying(true)
+    }
+  el.querySelectorAll<HTMLButtonElement>('[data-visit]').forEach(
+    (b) => (b.onclick = () => visit(p.repos.find((r) => r.name === b.dataset.visit)!)),
+  )
+}
+function time(t: number) {
+  at = Math.min(end, Math.max(from, t))
+  stage.seek(at)
+  const frac = end > from ? (at - from) / (end - from) : 1
+  seek.value = String(frac * 10000)
+  seek.setAttribute('aria-valuetext', month(at, true))
+  $('track').style.setProperty('--progress', frac * 100 + '%')
+  $('date').textContent = end - from < 92 * DAY ? month(at, true) : month(at)
+  $('date').title = month(at, true)
+  if (repo) panel()
+  else summary()
+}
+function visit(r?: Repo) {
+  if (!p || busy) return
+  setPlaying(false)
+  const previous = repo
+  repo = r
+  document.body.classList.toggle('focused', !!r)
+  $('back').hidden = $('detail').hidden = !r
+  $('detail').replaceChildren()
+  stage.focus(r)
+  range()
+  detailKey = ''
+  time(r && r.created > at ? p.asOf : at)
+  sync()
+  if (r) {
+    $('back').focus({ preventScroll: true })
+    if (!r.history) enrich(r)
+  } else if (previous) $('index').focus({ preventScroll: true })
+}
+function enrich(r: Repo, retry = false) {
+  if (p.mode !== 'live' || waiting.has(r) || (!retry && r.history)) return
+  if (!budget()) {
+    notify(limitMessage())
+    return
+  }
+  const signal = controller.signal,
+    owner = p,
+    group = waiting
+  group.add(r)
+  summary()
+  panel()
+  queue = queue.then(async () => {
+    if (signal.aborted) return
+    try {
+      if (!budget()) throw new Quota()
+      const h = await fetchHistory(owner.login, r, publicGet(signal, quota), signal)
+      if (!signal.aborted) {
+        r.history = h
+        save(owner)
+      }
+    } catch {
+      if (!signal.aborted)
+        notify(budget() ? 'History unavailable. Retry from the repository.' : limitMessage())
+    } finally {
+      group.delete(r)
+      if (!signal.aborted) {
+        stage.refresh(at)
+        range()
+        summary()
+        panel(true)
+      }
+    }
+  })
+}
+async function load(
+  login = HOME,
+  mode: Profile['mode'] = 'snapshot',
+  fresh = false,
+  initial = false,
+) {
+  if (busy) return
+  loadingController?.abort()
+  const request = (loadingController = new AbortController())
+  loading = true
+  if (p) notify('Opening @' + login + '…', 15000)
+  try {
+    let next: Profile,
+      cached = false
+    if (mode === 'snapshot') {
+      const res = await fetch('./data/' + HOME + '.json')
+      if (!res.ok) throw new Error()
+      next = await res.json()
+    } else if (mode === 'demo') next = demo()
+    else {
+      const hit = read(login)
+      if (hit && !fresh) next = hit
+      else
+        try {
+          if (!budget()) throw new Quota()
+          next = await catalog(login, publicGet(request.signal, quota))
+          save(next)
+        } catch (e) {
+          const old = read(login, true)
+          if (!old || e instanceof Missing) throw e
+          next = old
+          cached = true
+        }
+    }
+    if (request.signal.aborted) return
+    controller.abort()
+    controller = request
+    queue = Promise.resolve()
+    waiting = new Set()
+    loadingController = undefined
+    stale = cached
+    p = next
+    repo = undefined
+    at =
+      initial && Number(params.get('at')) > 0
+        ? Math.min(p.asOf, Math.max(startOf(p), Number(params.get('at'))))
+        : p.asOf
+    $('username').innerHTML = '<span>@</span>' + esc(p.login)
+    document.title = '@' + p.login + ' · GitHub Universe'
+    $('notice').hidden = true
+    $('empty').hidden = !!p.repos.length
+    $('dock').hidden = $('controls').hidden = !p.repos.length
+    stage.set(p, at)
+    const target = initial ? p.repos.find((r) => r.name === params.get('repo')) : undefined
+    visit(target)
+    summary()
+    if (cached) notify('GitHub unavailable. Showing cached public data.')
+    else if (p.mode === 'live' && budget() > 10 && !target)
+      stage.sorted.slice(0, 2).forEach((r) => enrich(r))
+  } catch (error) {
+    if (request.signal.aborted) return
+    const msg =
+      error instanceof Missing
+        ? 'No public GitHub profile found for @' + login + '.'
+        : error instanceof Quota
+          ? limitMessage()
+          : 'Could not load GitHub. Check your connection or try the offline demo.'
+    if (!p) await load(HOME, mode === 'snapshot' ? 'demo' : 'snapshot')
+    notify(msg, 7800)
+  } finally {
+    if (!request.signal.aborted) loading = false
+  }
+}
+function find() {
+  setPlaying(false)
+  modal(
+    'Explore a profile',
+    '<form id="lookup" class="stack"><label for="login">GitHub username</label><input id="login" autofocus required autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" placeholder="e.g. octocat"><p class="error" id="invalid" hidden></p><button class="primary">' +
+      icon('Search') +
+      'Explore public repositories</button></form><p class="note">Public GitHub data only. The first two planets load history automatically. Visit another planet to load its history.</p><div class="row"><button id="sample" class="secondary">Offline demo</button><button id="start" class="secondary">Starting galaxy</button></div>',
+  )
+  $('sample').onclick = offline
+  $('start').onclick = () => {
+    dialog.close()
+    load()
+  }
+  $('lookup').onsubmit = (e) => {
+    e.preventDefault()
+    const value = $<HTMLInputElement>('login').value.trim().replace(/^@/, '')
+    if (!validLogin(value)) {
+      $('invalid').textContent = 'Use a GitHub username with letters, digits or hyphens.'
+      $('invalid').hidden = false
+      return
+    }
+    dialog.close()
+    load(value, 'live')
+  }
+}
+function offline() {
+  dialog.close()
+  load('orbital-lab', 'demo')
+}
+function directory() {
+  if (!p) return
+  setPlaying(false)
+  modal(
+    'Repositories',
+    '<input autofocus id="filter" type="search" autocomplete="off" aria-label="Filter repositories" placeholder="Filter by name or language"><div class="list" id="items"></div><p class="note">Includes all loaded repositories. Choosing a future planet moves the clock to the latest date.</p>',
+  )
+  const update = () => {
+    const q = $<HTMLInputElement>('filter').value.toLowerCase()
+    const list = $('items')
+    list.replaceChildren()
+    stage.sorted.forEach((r) => {
+      if (!(r.name + ' ' + r.language).toLowerCase().includes(q)) return
+      const row = document.createElement('button')
+      row.innerHTML =
+        '<i class="swatch" style="--color:' +
+        biome(r.language).tint +
+        '"></i>' +
+        esc(r.name) +
+        '<small>' +
+        esc(r.language || 'Unknown') +
+        '</small>'
+      row.onclick = () => {
+        dialog.close()
+        visit(r)
+      }
+      list.append(row)
+    })
+    if (!list.children.length) list.textContent = 'No matching repositories.'
+  }
+  $('filter').oninput = update
+  update()
+}
+function coverage() {
+  if (!p) return
+  setPlaying(false)
+  const full = p.repos.filter((r) => r.history && !r.history.gaps.length).length
+  const partial = p.repos.filter((r) => r.history?.gaps.length).length
+  const missing = p.repos.filter((r) => !r.history && !waiting.has(r))
+  const live = p.mode === 'live',
+    fixture = p.mode === 'demo'
+  modal(
+    'History coverage',
+    '<p>' +
+      (fixture
+        ? 'Fictional offline data. No GitHub requests.'
+        : (live ? 'Public GitHub lookup' : 'Bundled public snapshot') +
+          ' from ' +
+          month(p.asOf, true) +
+          '.') +
+      '</p>' +
+      '<p>' +
+      p.repos.length +
+      ' public repositories' +
+      (p.more ? ' loaded. More pages exist or the lookup stopped early.' : '.') +
+      ' ' +
+      full +
+      ' with history, ' +
+      partial +
+      ' partial and ' +
+      (p.repos.length - full - partial) +
+      ' without history.</p>' +
+      '<p>The timeline begins with the earliest loaded repository. Commits from before a fork or import appear at its creation. Deleted and private repositories are absent.</p>' +
+      '<p>History uses default-branch commits, including collaborators, releases and pull requests. Current languages, sizes and supported root manifests apply across all years.</p>' +
+      (live
+        ? '<p>' +
+          budget() +
+          ' GitHub requests left at last check. Up to 1,000 repositories, with up to 300 records per history type per planet. ' +
+          (!remaining ? limitMessage() : '') +
+          '</p>'
+        : '') +
+      (live && missing.length
+        ? '<button class="primary" id="batch">Load history for ' +
+          Math.min(5, missing.length) +
+          ' more</button>'
+        : '') +
+      (fixture
+        ? ''
+        : '<button class="secondary" id="refresh">' +
+          icon('RotateCcw') +
+          'Refresh from GitHub</button><a href="https://github.com/' +
+          encodeURIComponent(p.login) +
+          '" target="_blank" rel="noopener noreferrer">Visit @' +
+          esc(p.login) +
+          ' on GitHub</a>'),
+  )
+  if ($('refresh'))
+    $('refresh').onclick = () => {
+      dialog.close()
+      load(p.login, 'live', true)
+    }
+  if ($('batch'))
+    $('batch').onclick = () => {
+      dialog.close()
+      missing.slice(0, 5).forEach((r) => enrich(r))
+    }
+}
+function settings() {
+  if (!p) return
+  const toggles = [
+    ['labels', 'Repository names'],
+    ['tracks', 'Orbit lines'],
+    ['pathsOn', 'Dependency routes'],
+    ['motion', 'Animate worlds'],
+  ] as const
+  modal(
+    'Display settings',
+    toggles
+      .map(
+        ([key, label]) =>
+          '<label class="row">' +
+          label +
+          '<input type="checkbox" id="setting-' +
+          key +
+          '" ' +
+          (stage[key] ? 'checked' : '') +
+          '></label>',
+      )
+      .join('') +
+      '<button class="secondary" id="center">Reset view</button><a class="secondary" id="graphics" href="#">Switch to ' +
+      (flat ? '3D galaxy' : '2D map') +
+      '</a>',
+  )
+  toggles.forEach(
+    ([key]) =>
+      ($('setting-' + key).onchange = () => {
+        stage[key] = !stage[key]
+        stage.dirty = true
+      }),
+  )
+  $('center').onclick = () => {
+    stage.reset()
+    dialog.close()
+  }
+  const next = new URL(url())
+  if (flat) next.searchParams.delete('flat')
+  else next.searchParams.set('flat', '1')
+  $<HTMLAnchorElement>('graphics').href = next.href
+}
+function share() {
+  if (!p) return
+  setPlaying(false)
+  modal(
+    'Share this view',
+    '<p>Open this profile, planet and date on another device. Live GitHub data can change between visits.</p><input id="link" aria-label="Share URL" readonly value="' +
+      esc(url()) +
+      '"><button id="copy" class="primary">' +
+      icon('Copy') +
+      'Copy link</button>',
+  )
+  $('copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url())
+      $('copy').innerHTML = icon('Check') + 'Copied'
+    } catch {
+      $<HTMLInputElement>('link').select()
+      $('copy').textContent = 'Select Copy on your device'
+    }
+  }
+}
+let clip = ''
+function recap() {
+  if (!p || loading) return
+  setPlaying(false)
+  const years = Array.from(
+    { length: year(p.asOf) - year(startOf(p)) + 1 },
+    (_, i) => year(p.asOf) - i,
+  )
+  const complete = p.repos.filter((r) => r.history && !r.history.gaps.includes('commits')).length
+  modal(
+    'Year recap',
+    '<p>Record a 12-second trip through @' +
+      esc(p.login) +
+      '’s galaxy. Keep this tab visible while the video renders locally.</p><label for="year">Year</label><select id="year">' +
+      years.map((y) => '<option>' + y + '</option>').join('') +
+      '</select><p class="note">Includes loaded public history only. ' +
+      complete +
+      ' of ' +
+      p.repos.length +
+      ' repositories have a full commit survey.' +
+      (p.mode === 'demo' ? ' Fictional offline demo.' : '') +
+      '</p>' +
+      (videoType()
+        ? '<button id="render" class="primary">' + icon('Clapperboard') + 'Create video</button>'
+        : '<p class="error">This browser cannot record canvas video. Try a current desktop browser.</p>'),
+  )
+  if ($('render'))
+    $('render').onclick = async () => {
+      const y = Number($<HTMLSelectElement>('year').value)
+      const previous = repo,
+        when = at
+      dialog.close()
+      visit()
+      stage.reset()
+      busy = true
+      document.body.classList.add('busy')
+      $('record').hidden = false
+      try {
+        const task = record(stage, p, y, (t, amount) => {
+          time(t)
+          document.querySelector('progress')!.value = amount
+        })
+        $('stop').onclick = task.cancel
+        const file = await task.result
+        if (file && file.size) {
+          if (clip) URL.revokeObjectURL(clip)
+          clip = URL.createObjectURL(file)
+          const filename = p.login + '-' + y + (file.type.includes('mp4') ? '.mp4' : '.webm')
+          modal(
+            'Your recap is ready',
+            '<video controls playsinline src="' +
+              clip +
+              '" style="max-height:46vh;width:100%;border-radius:10px"></video><a class="primary" download="' +
+              esc(filename) +
+              '" href="' +
+              clip +
+              '">' +
+              icon('Download') +
+              'Download ' +
+              esc(filename) +
+              '</a>',
+          )
+        } else if (file) notify('No video frames recorded. Try another browser.')
+      } catch {
+        notify('Video export failed. Try another browser.')
+      } finally {
+        busy = false
+        document.body.classList.remove('busy')
+        $('record').hidden = true
+        time(when)
+        visit(previous)
+      }
+    }
+}
+function play() {
+  if (!p || !p.repos.length || busy) return
+  if (at >= end) time(from)
+  setPlaying(!playing)
+}
+$('home').onclick = () => load()
+$('another').onclick = $('search').onclick = find
+$('guide').onclick = () => {
+  guide()
+  $('try-demo').onclick = offline
+}
+$('share').onclick = share
+$('index').onclick = directory
+$('coverage').onclick = coverage
+$('layers').onclick = settings
+$('recap').onclick = recap
+$('plus').onclick = () => stage.adjust(1.25)
+$('minus').onclick = () => stage.adjust(0.8)
+$('reset').onclick = () => stage.reset()
+$('back').onclick = () => visit()
+$('play').onclick = play
+$('speed').onclick = () => {
+  $('speed').textContent = (speed = speed === 4 ? 0.5 : speed * 2) + '×'
+}
+seek.oninput = () => {
+  if (playing) setPlaying(false)
+  time(from + ((end - from) * Number(seek.value)) / 10000)
+}
+seek.onchange = sync
+document.addEventListener('keydown', (e) => {
+  if (
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    dialog.open ||
+    busy ||
+    !p ||
+    e.target instanceof HTMLInputElement
+  )
+    return
+  if (e.key === 'Escape' && repo) visit()
+  if (e.key === '/') {
+    e.preventDefault()
+    find()
+  }
+  if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+    e.preventDefault()
+    play()
+  }
+  if (e.key === '+' || e.key === '=') stage.adjust(1.25)
+  if (e.key === '-') stage.adjust(0.8)
+})
+window.addEventListener('resize', () => {
+  if (p) range()
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && playing) setPlaying(false)
+})
+let last = 0
+function animate(now: number) {
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
+  last = now
+  if (!busy && !document.hidden) {
+    if (playing && !dialog.open && !loading) {
+      progress += (dt * speed) / 11
+      time(clock ? clock(progress) : at + (dt * speed * (end - from)) / 24)
+      if (at >= end) setPlaying(false)
+    }
+    stage.frame(dt)
+  }
+  requestAnimationFrame(animate)
+}
+const query = params.get('user')
+requestAnimationFrame(animate)
+void stage.init(flat)
+void load(
+  query && validLogin(query) ? query : HOME,
+  params.has('demo') ? 'demo' : query && validLogin(query) ? 'live' : 'snapshot',
+  false,
+  true,
+)

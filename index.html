@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#050919" />
+    <meta
+      name="description"
+      content="Travel through a galaxy built from public GitHub repositories. Replay the history of a profile and export your year in code."
+    />
+    <title>GitHub Universe</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="preload" href="./sky.webp" as="image" />
+    <link rel="preload" href="./terrain.webp" as="image" crossorigin="anonymous" />
+  </head>
+  <body>
+    <main>
+      <canvas id="lines" aria-hidden="true"></canvas>
+      <canvas
+        id="space"
+        role="img"
+        aria-label="Interactive star system. Use the repository list for keyboard navigation."
+      ></canvas>
+      <div id="labels" aria-label="Visible planets"></div>
+      <header>
+        <button class="brand" id="home" aria-label="GitHub Universe home">
+          <img src="./mark.svg" width="40" height="40" alt="" />GitHub Universe
+        </button>
+        <button class="search" id="search" aria-label="Find a GitHub user">
+          <i data-icon="Search"></i><span>Find a GitHub user</span><kbd>/</kbd>
+        </button>
+        <nav>
+          <button id="guide" aria-label="Field guide">
+            <i data-icon="BookOpen"></i><span>Field guide</span>
+          </button>
+          <button id="share" class="pill" aria-label="Share">
+            <i data-icon="Share2"></i><span>Share</span>
+          </button>
+        </nav>
+      </header>
+      <section class="summary" aria-label="Profile">
+        <h1 id="username"></h1>
+        <div class="facts">
+          <button id="index">
+            <i data-icon="BookMarked"></i><span id="repo-count"></span
+            ><i data-icon="ChevronDown"></i>
+          </button>
+          <span id="commits"></span>
+        </div>
+        <button id="coverage">
+          <span class="dot"></span><span id="source">Loading public history…</span
+          ><i data-icon="Info"></i>
+        </button>
+      </section>
+      <button id="back" class="pill glass" hidden><i data-icon="ArrowLeft"></i>Galaxy</button>
+      <aside id="detail" class="glass" hidden aria-label="Repository details"></aside>
+      <section id="controls" aria-label="View controls">
+        <div class="glass rail">
+          <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="Plus"></i></button>
+          <span id="zoom">100%</span>
+          <button id="minus" title="Zoom out" aria-label="Zoom out">
+            <i data-icon="Minus"></i>
+          </button>
+          <button id="reset" title="Reset view" aria-label="Reset view">
+            <i data-icon="Crosshair"></i>
+          </button>
+        </div>
+        <button class="glass" id="layers" aria-label="Display settings" title="Display settings">
+          <i data-icon="Layers"></i>
+        </button>
+      </section>
+      <div id="empty" hidden>
+        <h2>No public repositories</h2>
+        <p>This GitHub profile has no visible worlds.</p>
+        <button class="primary" id="another">Find another user</button>
+      </div>
+      <div id="dock">
+        <div class="hint">
+          <i data-icon="Move"></i><span id="drag">Drag to orbit</span><b>·</b
+          ><i data-icon="Mouse"></i>Scroll to zoom<b>·</b><i data-icon="MousePointer2"></i>Select a
+          planet
+        </div>
+        <section id="timeline" class="glass" aria-label="Time travel">
+          <button id="play" aria-label="Play history"><i data-icon="Play"></i></button>
+          <output id="date" for="seek"></output>
+          <div id="track">
+            <div id="bars"></div>
+            <div id="progress"></div>
+            <input
+              id="seek"
+              type="range"
+              min="0"
+              max="10000"
+              value="10000"
+              aria-label="History date"
+            />
+            <div id="years"></div>
+          </div>
+          <button id="speed" title="Playback speed" aria-label="Playback speed">1×</button>
+          <button id="recap" aria-label="Annual recap">
+            <i data-icon="Clapperboard"></i><span>Year recap</span>
+          </button>
+        </section>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <div id="record" class="glass" hidden>
+        <span>Rendering recap</span><progress max="1"></progress><button id="stop">Cancel</button>
+      </div>
+    </main>
+    <dialog aria-labelledby="modal-title">
+      <div class="dialog-head">
+        <h2 id="modal-title"></h2>
+        <button aria-label="Close dialog" id="close"><i data-icon="X"></i></button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
