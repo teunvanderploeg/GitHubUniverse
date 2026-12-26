@@ -541,6 +541,8 @@ function recap() {
       try {
         const task = record(stage, p, y, (t, amount) => {
           time(t)
+          // In the first calendar year, the star can predate every repository.
+          if (t < from) stage.seek(t)
           document.querySelector('progress')!.value = amount
         })
         $('stop').onclick = task.cancel
