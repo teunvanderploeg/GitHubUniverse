@@ -137,14 +137,12 @@ canvas {
 header {
   height: 81px;
   display: grid;
-  grid-template-columns: 1fr minmax(290px, 26vw) 1fr;
+  grid-template-columns: auto auto 1fr;
   align-items: center;
   padding: 0 clamp(20px, 3vw, 54px);
   position: relative;
   gap: 20px;
-  border-bottom: 1px solid #c8dbff17;
-  background: #0408183b;
-  backdrop-filter: blur(12px);
+  background: linear-gradient(to bottom, #01050fd9, transparent);
   z-index: 3;
 }
 .brand {
@@ -155,7 +153,6 @@ header {
   justify-self: start;
   white-space: nowrap;
 }
-.search,
 .pill,
 .glass,
 dialog,
@@ -171,18 +168,19 @@ dialog {
   backdrop-filter: blur(22px) saturate(135%);
 }
 .search {
-  padding: 0 12px 0 16px;
-  border-radius: 12px;
-  color: #acb8cc;
-  justify-content: flex-start;
-  background: #c4d6ff0b;
+  color: #b6c4d9;
   font-size: 14px;
-  gap: 11px;
-  height: 42px;
+  height: 34px;
+  margin-left: 8px;
+  padding-left: 26px;
+  border-left: 1px solid #c4deff48;
+}
+nav button {
+  min-height: 40px;
 }
 kbd {
   margin-left: auto;
-  border-radius: 5px;
+  border-radius: 3px;
   border: 1px solid var(--line);
   background: #c6daff0a;
   padding: 1px 6px;
@@ -305,7 +303,7 @@ h1 span {
 }
 .rail,
 #layers {
-  border-radius: 14px;
+  border-radius: 5px;
 }
 .rail {
   display: grid;
@@ -319,8 +317,7 @@ h1 span {
 }
 #controls button:hover,
 .secondary:hover,
-.pill:hover,
-.search:hover {
+.pill:hover {
   background: #bddcff1a;
 }
 #zoom {
@@ -336,33 +333,36 @@ h1 span {
 }
 #dock {
   position: absolute;
-  bottom: max(28px, env(safe-area-inset-bottom));
-  left: 50%;
-  width: min(90%, 1040px);
-  transform: translateX(-50%);
+  bottom: 0;
+  left: 0;
+  right: 0;
   pointer-events: none;
+  padding: 55px clamp(22px, 3.55vw, 66px) max(22px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #030611bc 55%, #020510ec);
 }
 #timeline {
-  pointer-events: auto;
   display: flex;
   align-items: center;
-  padding: 18px 23px;
-  gap: 22px;
-  border-radius: 21px;
-  box-shadow:
-    0 14px 60px #01040c88,
-    inset 0 1px #cbd9ff09;
-  background: linear-gradient(120deg, #111a2bea, #0a1021ed);
-  border-color: #c8dbff33;
+  gap: 23px;
+  pointer-events: auto;
 }
-#play {
-  width: 46px;
-  height: 46px;
+#transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#transport button {
+  width: 35px;
+  height: 42px;
+}
+#transport #play {
+  width: 42px;
   border-radius: 50%;
+  background: var(--white);
+  color: #081322;
+}
+#transport #play:hover {
   background: var(--aqua);
-  box-shadow: 0 0 24px #6cf8dc21;
-  color: #04181c;
-  flex-shrink: 0;
 }
 #play svg {
   fill: currentColor;
@@ -370,13 +370,12 @@ h1 span {
   width: 20px;
   height: 20px;
 }
-#play:hover,
 .primary:hover:not(:disabled) {
   background: #b3fff0;
   color: #06181c;
 }
 #date {
-  width: 89px;
+  width: 92px;
   font-size: 18px;
   font-weight: 600;
   white-space: nowrap;
@@ -397,7 +396,7 @@ h1 span {
 }
 #bars span {
   flex: 1;
-  background: #7fe9dbb5;
+  background: #9dc5cbb0;
   border-radius: 1px;
   min-width: 0;
 }
@@ -446,13 +445,10 @@ h1 span {
   font-variant-numeric: tabular-nums;
 }
 #speed {
-  border: 1px solid var(--line);
-  background: #cfdeff0b;
-  border-radius: 8px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 650;
-  width: 40px;
-  height: 32px;
+  width: 32px;
+  height: 38px;
 }
 #recap {
   font-size: 14px;
@@ -505,7 +501,7 @@ progress {
 }
 dialog {
   background: #0b1325f7;
-  border-radius: 22px;
+  border-radius: 12px;
   max-height: 85dvh;
   width: min(460px, 92vw);
   padding: 24px;
@@ -553,7 +549,7 @@ dialog::backdrop {
   font-weight: 650;
   font-size: 14px;
   padding: 0 15px;
-  border-radius: 11px;
+  border-radius: 6px;
   text-decoration: none;
 }
 .primary {
@@ -571,7 +567,7 @@ select {
   min-width: 0;
   width: 100%;
   padding: 12px;
-  border-radius: 10px;
+  border-radius: 6px;
 }
 input[type='checkbox'] {
   width: 19px;
@@ -624,30 +620,11 @@ label.row {
 }
 #back {
   position: absolute;
-  left: 3.5vw;
-  top: 108px;
-  padding: 0 16px;
-  background: #0c1628ce;
-  font-size: 14px;
-}
-#detail {
-  position: absolute;
-  right: 3vw;
-  top: 99px;
-  bottom: 145px;
-  width: min(36vw, 410px);
-  border-radius: 22px;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #97b5e644 transparent;
-  padding: 24px;
-  user-select: text;
-  background: #0b1324dc;
-}
-#detail h2 {
-  overflow-wrap: anywhere;
-  font-size: clamp(22px, 2vw, 32px);
-  margin-top: 13px;
+  top: 94px;
+  left: 3.55vw;
+  font-size: 15px;
+  color: #d5deef;
+  height: 38px;
 }
 #detail h3 {
   margin: 18px 0 6px;
@@ -712,12 +689,9 @@ summary {
 .focused #controls {
   display: none;
 }
-.focused #dock {
-  bottom: 26px;
-}
 @media (max-width: 980px) {
   header {
-    grid-template-columns: 1fr minmax(200px, 30vw) 1fr;
+    grid-template-columns: auto auto 1fr;
     gap: 12px;
   }
   .brand {
@@ -735,7 +709,6 @@ summary {
   }
   #timeline {
     gap: 14px;
-    padding: 14px 18px;
   }
   #date {
     width: 78px;
@@ -743,9 +716,6 @@ summary {
   }
   #recap {
     padding-left: 13px;
-  }
-  #detail {
-    padding: 16px;
   }
 }
 @media (max-width: 739px) {
@@ -824,28 +794,22 @@ summary {
     width: 5px;
     height: 5px;
   }
-  #dock,
-  .focused #dock {
-    bottom: max(14px, env(safe-area-inset-bottom));
-    width: calc(100% - 24px);
+  #dock {
+    padding: 40px 16px max(14px, env(safe-area-inset-bottom));
   }
   #timeline {
-    padding: 11px 12px;
-    gap: 12px;
-    border-radius: 17px;
+    gap: 11px;
   }
   #date {
     font-size: 14px;
     width: 62px;
-    white-space: normal;
-    line-height: 1.2;
   }
-  #play {
+  #transport #play {
     width: 37px;
     height: 37px;
   }
   #recap {
-    padding-left: 10px;
+    padding-left: 12px;
   }
   #years {
     font-size: 10px;
@@ -853,19 +817,10 @@ summary {
   #bars {
     gap: 1px;
   }
-  #detail {
-    width: auto;
-    inset: 50% 12px calc(102px + env(safe-area-inset-bottom));
-    padding: 16px;
-  }
-  #detail h2 {
-    font-size: 24px;
-    margin-top: 6px;
-  }
   #back {
-    top: 79px;
+    top: 65px;
     left: 16px;
-    height: 36px;
+    font-size: 13px;
   }
   #notice,
   #record {
@@ -887,16 +842,8 @@ summary {
   #back {
     top: 73px;
   }
-  #detail {
-    top: 70px;
-    bottom: 107px;
-  }
-  #dock,
-  .focused #dock {
-    bottom: 10px;
-  }
-  #timeline {
-    padding-block: 10px;
+  #dock {
+    padding-bottom: 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -919,10 +866,6 @@ summary {
 #detail .row .note {
   text-align: right;
 }
-#detail #replay {
-  margin: 0;
-  width: 100%;
-}
 #detail .stats {
   margin: 14px 0;
 }
@@ -936,9 +879,6 @@ summary {
 body.busy canvas {
   pointer-events: none;
 }
-#detail #replay {
-  margin-top: 13px;
-}
 #date {
   white-space: normal;
   line-height: 1.16;
@@ -950,58 +890,31 @@ body.busy canvas {
   color: var(--aqua);
   text-shadow: 0 0 16px #75ffda60;
 }
-#expeditions,
-.launch {
+#expeditions {
   display: flex;
-  justify-content: center;
-  gap: 8px;
   align-items: center;
-  margin: 0 auto 13px;
+  justify-content: center;
+  gap: clamp(22px, 2.4vw, 48px);
+  margin: 0 auto 15px;
   width: max-content;
   pointer-events: auto;
+  text-shadow: 0 1px 5px black;
 }
 #expeditions button {
-  border-radius: 24px;
-  padding: 0 16px;
-  height: 39px;
-  font-size: 13px;
-  font-weight: 600;
-  gap: 8px;
-  background: #0a1325d9;
-  color: #e4edff;
+  height: 44px;
+  font-size: 14px;
+  font-weight: 550;
+  text-shadow: inherit;
+  border-bottom: 1px solid transparent;
+}
+#expeditions button:hover {
+  border-bottom-color: currentColor;
 }
 #expeditions svg {
-  width: 16px;
-  color: #b5c8e8;
-}
-#expeditions button:hover,
-#expeditions #fly {
-  background: #0d252feb;
-  border-color: #72e6d354;
   color: var(--aqua);
-}
-#expeditions #fly:hover {
-  background: #143f46;
-}
-#expeditions button:hover svg,
-#expeditions #fly svg {
-  color: inherit;
 }
 .focused #expeditions {
   display: none;
-}
-#detail .launch {
-  display: grid;
-  grid-template-columns: 1.35fr 1fr;
-  width: 100%;
-  margin: 16px 0;
-}
-#detail .launch button {
-  font-size: 13px;
-  margin: 0;
-  padding: 0 7px;
-  gap: 6px;
-  white-space: nowrap;
 }
 #expedition,
 .destination,
@@ -1148,14 +1061,14 @@ body.busy canvas {
 }
 @media (max-width: 739px) {
   .travelling main {
-    transform-origin: 50.5% 32.5%;
+    transform-origin: 50.5% 25%;
   }
   #expeditions {
-    gap: 6px;
-    margin-bottom: 10px;
+    gap: 5vw;
+    margin-bottom: 8px;
   }
   #expeditions button {
-    padding: 0 11px;
+    padding: 0;
     gap: 5px;
     height: 38px;
     font-size: 12px;
@@ -1186,7 +1099,7 @@ body.busy canvas {
     font-size: 15px;
   }
   #expeditions button {
-    padding: 0 9px;
+    padding: 0;
     gap: 4px;
     font-size: 11px;
   }

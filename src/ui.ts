@@ -4,6 +4,10 @@ import {
   BookOpen,
   BookMarked,
   ChevronDown,
+  GitMerge,
+  GitPullRequestClosed,
+  Tag,
+  SkipBack,
   Clapperboard,
   Crosshair,
   Info,
@@ -45,6 +49,10 @@ const icons = {
   BookOpen,
   BookMarked,
   ChevronDown,
+  GitMerge,
+  GitPullRequestClosed,
+  Tag,
+  SkipBack,
   Clapperboard,
   Crosshair,
   Info,
@@ -137,7 +145,7 @@ export function guide(profile: Profile, at: number, renderer: string) {
         ' visible worlds have loaded history. ' +
         (profile.mode === 'demo'
           ? 'The offline demo uses fictional records.'
-          : 'Only public records are projected. Each snapshot stores dates and identifiers without commit messages or email addresses.'),
+          : 'The app stores public dates, identifiers and short commit titles. It discards message bodies and Git email fields.'),
     ],
     [
       'Time',
@@ -182,7 +190,7 @@ export function guide(profile: Profile, at: number, renderer: string) {
     [
       icon('Rocket'),
       'Pilot a ship',
-      'Use W and S for thrust, A and D to turn, and the arrow keys to steer. Choose a destination and try autopilot or hyperspace. Land to explore on foot.',
+      'Tap a world to fly into orbit. Hold W and move your pointer to steer. A and D turn, S reverses, and Space brakes. Land to explore on foot.',
     ],
     [
       icon('ArrowDownToLine'),
@@ -232,7 +240,7 @@ export function guide(profile: Profile, at: number, renderer: string) {
     [
       icon('Clock'),
       'Travel in time',
-      'Play or drag the timeline to replay repository creation and loaded commits. Inside a repository, playback skips through quiet periods. Bars show their combined frequency. Press Space to play, / to search, and Escape to return.',
+      'Play or drag the timeline to replay repository creation and loaded commits. On a planet, Play shows one change at a time. Timelapse shows the whole project in 11 seconds at 1×. Select a change or use the arrow keys to step between changes. In the galaxy, bars show frequency over calendar time. Press Space to play, / to search, and Escape to return.',
     ],
   ]
   modal(
@@ -255,10 +263,10 @@ export function guide(profile: Profile, at: number, renderer: string) {
       }),
   )
 }
-export function details(p: Profile, r: Repo, at: number, busy: boolean) {
+export function details(p: Profile, r: Repo, at: number) {
   const h = r.history
   const { count, dormant } = activity(r, at)
-  const { tint, name } = biome(r.language)
+  const { name } = biome(r.language)
   const demo = p.mode === 'demo'
   const root =
     'https://github.com/' + encodeURIComponent(p.login) + '/' + encodeURIComponent(r.name)
@@ -273,33 +281,14 @@ export function details(p: Profile, r: Repo, at: number, busy: boolean) {
         '</a>'
   const since = month(r.created, true)
   const meta =
-    '<div class="row"><span class="chip"><i class="swatch" style="--color:' +
-    tint +
-    '"></i>' +
-    esc(r.language || 'Unknown language') +
-    '</span>' +
-    (demo ? 'Demo' : link('GitHub')) +
-    '</div><h2>' +
-    esc(r.name) +
-    '</h2><p>' +
+    '<p>' +
     esc(r.description || '') +
     '</p><p class="note">' +
     (r.fork ? 'Forked ' : 'Created ') +
     since +
     (dormant ? (r.archived ? ' · Archived ruins' : ' · Dormant ruins') : ' · ' + name) +
-    '</p><div class="launch"><button class="primary" id="land">' +
-    icon('ArrowDownToLine') +
-    'Land on planet</button><button id="fly-from" class="secondary">' +
-    icon('Rocket') +
-    'Fly ship</button></div>'
-  if (!h)
-    return (
-      meta +
-      '<p>' +
-      (busy ? 'Loading public history…' : 'Only repository metadata is available.') +
-      '</p>' +
-      (busy ? '' : '<button id="retry" class="secondary">Load history</button>')
-    )
+    '</p>'
+  if (!h) return meta
   const commits = h.commits.slice(0, count)
   const releases = h.releases.filter((x) => x.at <= at)
   const pulls = h.pulls.filter((x) => x.at <= at)
@@ -326,34 +315,9 @@ export function details(p: Profile, r: Repo, at: number, busy: boolean) {
   const row = (item: string, note = '') =>
     '<div class="row">' + item + '<span class="note">' + esc(note) + '</span></div>'
   const sum = Object.values(h.languages).reduce((a, b) => a + b, 0)
-  const latest = commits.at(-1)
   return (
     meta +
     stats +
-    (latest
-      ? row(
-          link(latest.sha.slice(0, 7), '/commit/' + encodeURIComponent(latest.sha)),
-          'Latest · ' + month(latest.date, true),
-        )
-      : '<p class="note">No observed commits yet.</p>') +
-    (h.gaps.length
-      ? '<p class="error">Incomplete ' +
-        esc(h.gaps.join(', ')) +
-        '.</p><button class="secondary" id="retry">' +
-        (busy ? 'Loading…' : 'Retry history') +
-        '</button>'
-      : '') +
-    '<button class="secondary" id="replay">' +
-    icon('RotateCcw') +
-    'Replay repository</button><h3>Flight log</h3>' +
-    group(
-      'Commits',
-      commits
-        .reverse()
-        .map((c) =>
-          row(link(c.sha.slice(0, 7), '/commit/' + encodeURIComponent(c.sha)), month(c.date, true)),
-        ),
-    ) +
     group(
       'Contributors',
       contributors.map((u) => row(link('@' + u, u, true))),

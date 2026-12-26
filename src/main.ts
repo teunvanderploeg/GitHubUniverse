@@ -4,7 +4,6 @@ import {
   HOME,
   DAY,
   replayClock,
-  activity,
   countAt,
   histogram,
   month,
@@ -18,7 +17,8 @@ import { catalog, history as fetchHistory, Missing, publicGet, Quota } from './d
 import { read, save } from './cache'
 import { biome } from './palette'
 import { demo } from './demo'
-import { $, details, dialog, esc, guide, icon, modal, notify, number } from './ui'
+import { Inspector } from './inspector'
+import { $, dialog, esc, guide, icon, modal, notify, number } from './ui'
 import { DURATION, record, videoType } from './recap'
 import { expedition } from './expedition'
 import { Monitor } from './monitor'
@@ -84,6 +84,7 @@ function url() {
     target.searchParams.set('user', p.login)
   if (repo) target.searchParams.set('repo', repo.name)
   if (at < p.asOf) target.searchParams.set('at', String(Math.round(at)))
+  if (repo && inspector?.selection) target.searchParams.set('change', inspector.selection)
   if (params.has('webgl')) target.searchParams.set('webgl', '1')
   if (params.has('flat')) target.searchParams.set('flat', '1')
   return target.href
@@ -95,9 +96,13 @@ function sync() {
     previousURL = next
   }
 }
-function setPlaying(enabled: boolean) {
+function setPlaying(enabled: boolean, timelapse = false) {
   playing = enabled
-  clock = enabled && repo ? replayClock(repo, at, end) : undefined
+  if (enabled) inspector?.preparePlayback()
+  clock =
+    enabled && repo && (timelapse || !inspector?.events.length)
+      ? replayClock(repo, at, end)
+      : undefined
   progress = 0
   $('play').innerHTML = icon(playing ? 'Pause' : 'Play')
   $('play').setAttribute('aria-label', playing ? 'Pause history' : 'Play history')
@@ -135,9 +140,59 @@ function summary() {
     .filter(Boolean)
     .join(' · ')
 }
+let inspector: Inspector | undefined
 function range() {
   from = repo?.created ?? startOf(p)
   end = Math.max(from, p.asOf)
+  if (repo) {
+    if (
+      !inspector ||
+      repo !== inspector.repo ||
+      repo.history !== inspector.history ||
+      inspector.clock.ticks.at(-1) !== end
+    ) {
+      inspector = new Inspector(p, repo, {
+        seek: (t) => {
+          if (playing) setPlaying(false)
+          time(t)
+          sync()
+        },
+        replay: () => {
+          time(from)
+          setPlaying(true, true)
+        },
+        retry: () => repo && enrich(repo, true),
+        land: () => openMode('surface'),
+        fly: () => openMode('flight'),
+        visit,
+        pause: () => setPlaying(false),
+      })
+      const { events, clock } = inspector
+      const kinds = new Map<number, string>()
+      for (const event of events)
+        if (!kinds.has(event.at) || event.kind !== 'commit') kinds.set(event.at, event.kind)
+      $('bars').innerHTML = clock.ticks
+        .map(
+          (t) =>
+            '<span class="' +
+            (kinds.get(t) ?? 'boundary') +
+            '" style="left:' +
+            clock.position(t) * 100 +
+            '%"></span>',
+        )
+        .join('')
+      $('years').innerHTML =
+        '<span>' +
+        month(from, true) +
+        '</span><span>' +
+        number(events.length) +
+        (events.length === 1 ? ' change' : ' changes') +
+        '</span><span>' +
+        month(end, true) +
+        '</span>'
+    }
+    return
+  }
   const bins = histogram(p, innerWidth < 740 ? 50 : 125, repo, from, end)
   const max = Math.log1p(Math.max(1, ...bins))
   $('bars').innerHTML = bins
@@ -152,48 +207,23 @@ function range() {
   if (!years) labels.splice(0, 1, month(from, true), month(end, true))
   $('years').innerHTML = labels.map((y) => '<span>' + y + '</span>').join('')
 }
-let detailKey = ''
-function panel(force = false) {
-  if (!repo) return
-  const h = repo.history
-  const key = [
-    countAt(repo, at),
-    activity(repo, at).dormant,
-    h?.releases.filter((x) => x.at <= at).length,
-    h?.pulls.reduce((n, x) => n + Number(x.at <= at) + Number(x.closed > 0 && x.closed <= at), 0),
-    waiting.has(repo),
-  ].join('/')
-  if (!force && key === detailKey) return
-  detailKey = key
-  const el = $('detail')
-  const expanded = Array.from(el.querySelectorAll('details')).map((x) => x.open)
-  const top = el.scrollTop
-  el.innerHTML = details(p, repo, at, waiting.has(repo))
-  el.querySelectorAll('details').forEach((x, i) => (x.open = !!expanded[i]))
-  el.scrollTop = top
-  $('land').onclick = () => openMode('surface')
-  $('fly-from').onclick = () => openMode('flight')
-  if ($('retry')) $('retry').onclick = () => repo && enrich(repo, true)
-  if ($('replay'))
-    $('replay').onclick = () => {
-      time(from)
-      setPlaying(true)
-    }
-  el.querySelectorAll<HTMLButtonElement>('[data-visit]').forEach(
-    (b) => (b.onclick = () => visit(p.repos.find((r) => r.name === b.dataset.visit)!)),
-  )
+function panel() {
+  if (repo) inspector?.update(at, waiting.has(repo))
 }
 function time(t: number) {
   at = Math.min(end, Math.max(from, t))
   stage.seek(at)
-  const frac = end > from ? (at - from) / (end - from) : 1
+  const frac = inspector?.clock.position(at) ?? (end > from ? (at - from) / (end - from) : 1)
   seek.value = String(frac * 10000)
-  seek.setAttribute('aria-valuetext', month(at, true))
   $('track').style.setProperty('--progress', frac * 100 + '%')
-  $('date').textContent = end - from < 92 * DAY ? month(at, true) : month(at)
+  $('date').textContent = repo || end - from < 92 * DAY ? month(at, true) : month(at)
   $('date').title = month(at, true)
   if (repo) panel()
   else summary()
+  seek.setAttribute(
+    'aria-valuetext',
+    [month(at, true), inspector?.currentTitle].filter(Boolean).join(' · '),
+  )
 }
 function visit(r?: Repo) {
   if (!p || busy) return
@@ -202,14 +232,16 @@ function visit(r?: Repo) {
   repo = r
   document.body.classList.toggle('focused', !!r)
   $('back').hidden = $('detail').hidden = !r
+  inspector = undefined
+  $('prev').onclick = $('next').onclick = null
+  $('moment').hidden = $('prev').hidden = $('next').hidden = $('preview-date').hidden = true
   $('detail').replaceChildren()
   stage.focus(r)
   range()
-  detailKey = ''
   time(r && r.created > at ? p.asOf : at)
   sync()
   if (r) {
-    $('back').focus({ preventScroll: true })
+    if (document.activeElement !== document.body) $('back').focus({ preventScroll: true })
     if (!r.history) enrich(r)
   } else if (previous) $('index').focus({ preventScroll: true })
 }
@@ -248,7 +280,7 @@ function enrich(r: Repo, retry = false) {
         stage.refresh(at)
         range()
         summary()
-        panel(true)
+        time(at)
       }
     }
   })
@@ -310,6 +342,14 @@ async function load(
     stage.set(p, at)
     const target = initial ? p.repos.find((r) => r.name === params.get('repo')) : undefined
     visit(target)
+    const selection = initial && params.get('change')
+    if (selection && target) {
+      const current = target,
+        when = at
+      void queue.then(() => {
+        if (repo === current && at === when) inspector?.restore(selection, at)
+      })
+    }
     summary()
     if (initial) {
       const mode = params.get('mode')
@@ -762,7 +802,6 @@ function refreshLive() {
   stage.refresh(at)
   range()
   time(at)
-  panel(true)
   summary()
   sync()
 }
@@ -774,8 +813,12 @@ $('live').onclick = () => {
 }
 function play() {
   if (!p || !p.repos.length || busy) return
-  if (at >= end) time(from)
-  setPlaying(!playing)
+  if (playing) {
+    setPlaying(false)
+    return
+  }
+  if (at >= end) time(inspector?.advance(true) ?? from)
+  setPlaying(true)
 }
 $('home').onclick = () => load()
 $('another').onclick = $('search').onclick = find
@@ -807,9 +850,33 @@ $('speed').onclick = () => {
 }
 seek.oninput = () => {
   if (playing) setPlaying(false)
-  time(from + ((end - from) * Number(seek.value)) / 10000)
+  inspector?.preparePlayback()
+  const fraction = Number(seek.value) / 10000
+  time(inspector?.clock.snap(fraction) ?? from + (end - from) * fraction)
 }
 seek.onchange = sync
+seek.onpointermove = (event) => {
+  if (!inspector || event.pointerType === 'touch') return
+  const track = $('track').getBoundingClientRect()
+  const fraction = Math.max(0, Math.min(1, (event.clientX - track.left) / track.width))
+  const snap = inspector.clock.snap(fraction)
+  const entry = inspector.events[inspector.clock.current(snap)]
+  const tip = $('preview-date')
+  tip.hidden = false
+  tip.textContent = month(snap, true) + ' · ' + (entry?.title ?? 'Repository created')
+  const half = tip.offsetWidth / 2 + 12
+  tip.style.left = Math.min(innerWidth - half, Math.max(half, event.clientX)) - track.left + 'px'
+}
+seek.onpointerleave = () => {
+  $('preview-date').hidden = true
+}
+function step(e: KeyboardEvent) {
+  if (inspector?.events.length && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    e.preventDefault()
+    inspector.step(e.key === 'ArrowLeft' ? -1 : 1)
+  }
+}
+seek.onkeydown = step
 document.addEventListener('keydown', (e) => {
   if (
     e.ctrlKey ||
@@ -822,6 +889,7 @@ document.addEventListener('keydown', (e) => {
     e.target instanceof HTMLInputElement
   )
     return
+  step(e)
   if (e.code === 'KeyP' && !e.repeat) monitor.toggle()
   if (e.key === 'Escape' && repo) visit()
   if (e.key === '/') {
@@ -850,9 +918,19 @@ function animate(now: number) {
     if (deferredLive) refreshLive()
     if (feed.active && !loading && !playing && !dialog.open) updateLive()
     if (playing && !dialog.open && !loading) {
-      progress += (dt * speed) / 11
-      time(clock ? clock(progress) : at + (dt * speed * (end - from)) / 24)
-      if (at >= end) setPlaying(false)
+      if (inspector?.events.length && !clock) {
+        progress += dt * speed
+        if (progress >= 1.8) {
+          progress -= 1.8
+          const next = inspector.advance()
+          time(next ?? end)
+          if (next === undefined) setPlaying(false)
+        }
+      } else {
+        progress += (dt * speed) / 11
+        time(clock ? clock(progress) : at + (dt * speed * (end - from)) / 24)
+        if (at >= end) setPlaying(false)
+      }
     }
     stage.frame(dt)
   }

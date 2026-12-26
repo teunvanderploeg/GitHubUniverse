@@ -28,7 +28,7 @@
           <img src="./mark.svg" width="40" height="40" alt="" />GitHub Universe
         </button>
         <button class="search" id="search" aria-label="Find a GitHub user">
-          <i data-icon="Search"></i><span>Find a GitHub user</span><kbd>/</kbd>
+          <i data-icon="Search"></i><span>Find a developer</span><kbd>/</kbd>
         </button>
         <nav>
           <button id="guide" aria-label="Field guide">
@@ -42,7 +42,7 @@
           >
             <i data-icon="Radio"></i><span>Live</span>
           </button>
-          <button id="share" class="pill" aria-label="Share">
+          <button id="share" aria-label="Share">
             <i data-icon="Share2"></i><span>Share</span>
           </button>
         </nav>
@@ -61,10 +61,11 @@
           ><i data-icon="Info"></i>
         </button>
       </section>
-      <button id="back" class="pill glass" hidden><i data-icon="ArrowLeft"></i>Galaxy</button>
-      <aside id="detail" class="glass" hidden aria-label="Repository details"></aside>
+      <button id="back" hidden><i data-icon="ArrowLeft"></i>Galaxy</button>
+      <aside id="detail" hidden aria-label="Repository details"></aside>
+      <section id="moment" hidden aria-label="Selected change"></section>
       <section id="controls" aria-label="View controls">
-        <div class="glass rail">
+        <div class="rail">
           <button id="plus" title="Zoom in" aria-label="Zoom in"><i data-icon="Plus"></i></button>
           <span id="zoom">100%</span>
           <button id="minus" title="Zoom out" aria-label="Zoom out">
@@ -74,7 +75,7 @@
             <i data-icon="Crosshair"></i>
           </button>
         </div>
-        <button class="glass" id="layers" aria-label="Display settings" title="Display settings">
+        <button id="layers" aria-label="Display settings" title="Display settings">
           <i data-icon="Layers"></i>
         </button>
       </section>
@@ -85,18 +86,27 @@
       </div>
       <div id="dock">
         <section id="expeditions" aria-label="Explore the galaxy">
-          <button id="tour" class="glass" aria-label="Guided tour">
+          <button id="tour" aria-label="Guided tour">
             <i data-icon="CirclePlay"></i>Guided tour
           </button>
-          <button id="fly" class="glass"><i data-icon="Rocket"></i>Fly ship</button>
-          <button id="network" class="glass"><i data-icon="Network"></i>Connections</button>
+          <button id="fly"><i data-icon="Rocket"></i>Fly ship</button>
+          <button id="network"><i data-icon="Network"></i>Connections</button>
         </section>
-        <section id="timeline" class="glass" aria-label="Time travel">
-          <button id="play" aria-label="Play history"><i data-icon="Play"></i></button>
+        <section id="timeline" aria-label="Time travel">
+          <div id="transport">
+            <button id="prev" hidden aria-label="Previous change" title="Previous change (←)">
+              <i data-icon="SkipBack"></i>
+            </button>
+            <button id="play" aria-label="Play history"><i data-icon="Play"></i></button>
+            <button id="next" hidden aria-label="Next change" title="Next change (→)">
+              <i data-icon="SkipForward"></i>
+            </button>
+          </div>
           <output id="date" for="seek"></output>
           <div id="track">
             <div id="bars"></div>
             <div id="progress"></div>
+            <div id="preview-date" hidden></div>
             <input
               id="seek"
               type="range"

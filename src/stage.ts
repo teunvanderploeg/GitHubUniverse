@@ -271,16 +271,34 @@ export class Stage {
       positions.set(repo, { x, y: y * (1 + this.lift), r: aim.r, z: y * 0.3, index, repo })
     }
     const selected = aimed ? positions.get(aimed) : undefined
-    const margin = mobile ? 0 : this.directed ? -w * 0.28 : Math.min(w * 0.36, 426)
-    const focusR = mobile
-      ? this.directed
-        ? Math.min(w * 0.32, h * 0.185)
-        : Math.min(w * 0.277, h * 0.134)
-      : Math.min((w - margin) * 0.295, h * 0.29)
+    const shortLandscape = mobile && !this.directed && h <= 520 && w > h
+    const margin = shortLandscape
+      ? w * 0.5
+      : mobile
+        ? 0
+        : this.directed
+          ? -w * 0.28
+          : Math.min(w * 0.36, 426)
+    const focusR = shortLandscape
+      ? Math.min(w * 0.16, h * 0.27)
+      : mobile
+        ? this.directed
+          ? Math.min(w * 0.32, h * 0.185)
+          : Math.min(w * 0.277, h * 0.134)
+        : Math.min((w - margin) * 0.295, h * 0.29)
     const multiplier = selected ? Math.pow((focusR * this.focusZoom) / (base * selected.r), f) : 1
     const zoom = base * multiplier
     const ox = originX + f * (-margin * 0.5 - (selected?.x ?? 0) * zoom)
-    const oy = originY + f * ((mobile ? -0.16 * h : 0) - (selected?.y ?? 0) * zoom)
+    const elevation = shortLandscape
+      ? 0.08
+      : this.directed
+        ? mobile
+          ? 0.16
+          : 0
+        : mobile
+          ? 0.235
+          : 0.052
+    const oy = originY + f * (-elevation * h - (selected?.y ?? 0) * zoom)
     const sun = (mobile ? 24 : 48) * zoom
     this.indicator.textContent = Math.round(this.scale * 100) + '%'
     this.points = []
